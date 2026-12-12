@@ -1,13 +1,13 @@
-import { parseLearningLiveSession, type LearningLiveSessionReference, type LearningLiveOpenResult } from '../shared/learning-live-session';
+import { parseLearningLiveSession, type HubStudioResult, type LearningLiveSessionReference, type LearningLiveOpenResult } from '../shared/learning-live-session';
 import { workspaceResponseSchema, type WorkspaceOperation } from '../shared/learning-workspace.contract';
 import type { LearningWorkspaceResult } from '../shared/learning-workspace';
 import { liveCatalogResponseSchema, type LiveCatalogRequest, type LiveCatalogResult } from '../shared/learning-live-catalog';
-import type { StudioResult, studioOperationSchema } from '../shared/live-studio.contract';
+import type { studioOperationSchema } from '../shared/live-studio.contract';
 import type { z } from 'zod';
 
 interface LearningLiveApi {
   sdkFrameUrl?: 'soflia-zoom://meeting/index.html';
-  studio?: (reference: LearningLiveSessionReference, operation: z.infer<typeof studioOperationSchema>) => Promise<StudioResult>;
+  studio?: (reference: LearningLiveSessionReference, operation: z.infer<typeof studioOperationSchema>) => Promise<HubStudioResult>;
   watchStudio?: (reference: LearningLiveSessionReference) => Promise<{ success: boolean; error?: string }>;
   unwatchStudio?: () => Promise<unknown>;
   onStudioEvent?: (callback: (notice: unknown) => void) => () => void;

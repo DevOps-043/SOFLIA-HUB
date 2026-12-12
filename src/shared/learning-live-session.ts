@@ -1,3 +1,5 @@
+import type { StudioResult } from './live-studio.contract';
+
 export interface LearningLiveSessionReference {
   organization_slug: string;
   session_id: string;
@@ -20,4 +22,16 @@ export interface LearningLiveOpenResult {
   title?: string;
   error?: string;
   code?: 'not_ready' | 'access_denied' | 'unavailable';
+}
+export const learningSessionRejected = {
+  success: false,
+  code: 'not_ready',
+  reason: 'session_rejected',
+  error: 'Learning no pudo validar tu sesión. Vuelve a iniciar sesión en Hub.',
+} as const;
+
+export type HubStudioResult = StudioResult | typeof learningSessionRejected;
+
+export function isLearningSessionRejected(result: { success: boolean }): boolean {
+  return !result.success && 'reason' in result && result.reason === learningSessionRejected.reason;
 }

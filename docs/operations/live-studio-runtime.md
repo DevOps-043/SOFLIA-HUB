@@ -63,6 +63,12 @@ Ejecutar `npx vite --config test/manual/live-studio-runtime/vite.config.mts`. Ab
 
 Un `401` con `{error:"UNAUTHENTICATED"}` indica que el filtro web intercepta la petición antes de comprobar el bearer del Hub. La ruta studio y su excepción exacta en el proxy deben publicarse juntas. Hub lo presenta como integración no habilitada; un 401 del handler bearer requiere renovar la sesión, mientras que un 403 conserva el diagnóstico de permisos. Abrir sesión en Chrome no sustituye ese contrato de autenticación.
 
+Ante un 401 del handler bearer, la agenda y la consulta de estado del aula
+intentan renovar SOFIA desde el renderer y esperan la validación de main antes
+de repetir la lectura una vez. El aula descarta el acceso anterior y Learning
+vuelve a comprobar la cuenta y su rol. Si la renovación o el segundo intento
+fallan, el aviso indica volver a iniciar sesión en Hub.
+
 Un 404 con «Sesión no encontrada» procede del handler y revoca el aula/grant previo. Se distingue del 404 de una ruta ausente; este último se presenta como integración no disponible.
 
 No se requieren credenciales SDK por instructor mientras las reuniones pertenezcan a la cuenta Zoom maestra. La firma con rol anfitrión requiere ZAK; una cuenta sin permiso/licencia de webinar no adquiere esa licencia al configurar el SDK. Referencia oficial: [autenticación Meeting SDK](https://developers.zoom.us/docs/meeting-sdk/auth/).

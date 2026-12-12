@@ -169,6 +169,12 @@ class SofiaAuthService {
     return null;
   }
 
+  async refreshSession(): Promise<Session | null> {
+    if (!sofiaSupa) return null;
+    const { data, error } = await sofiaSupa.auth.refreshSession();
+    return error ? null : data.session;
+  }
+
   getSofiaContext(): SofiaContext | null {
     return this.sofiaContext;
   }

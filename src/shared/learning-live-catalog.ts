@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { learningSessionRejected } from './learning-live-session';
 
 export const LIVE_CATALOG_PAGE_SIZE = 20;
 export const LIVE_CATALOG_CAPABILITIES_HEADER = 'X-Soflia-Catalog-Capabilities';
@@ -54,4 +55,5 @@ export type LiveCatalog = z.infer<typeof liveCatalogResponseSchema>;
 export type LiveCatalogSession = LiveCatalog['sessions'][number];
 export type LiveCatalogResult =
   | { success: true; catalog: LiveCatalog }
+  | typeof learningSessionRejected
   | { success: false; code: 'not_ready' | 'access_denied' | 'unavailable'; error: string };

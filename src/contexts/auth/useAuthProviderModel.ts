@@ -81,7 +81,7 @@ export function useAuthProviderModel(): AuthContextType {
   // Las preferencias se acotan durante render porque las vistas hijas las leen
   // al montarse. No son evidencia de autenticación.
   setUserPreferenceScope(authenticatedUserId);
-  useAuthPublication({ operations, ownerSignal, usingSofia, revocation: state.revocation,
+  const recoverSofiaSession = useAuthPublication({ operations, ownerSignal, usingSofia, revocation: state.revocation,
     loading: state.loading, userId: authenticatedUserId,
     organizationId: state.sofiaContext?.currentOrganization?.id ?? null, session: state.session, sofiaSession: state.sofiaSession });
 
@@ -97,6 +97,7 @@ export function useAuthProviderModel(): AuthContextType {
     liaDegraded: state.liaDegraded,
     liaStatusMessage: state.liaStatusMessage,
     retryConversations,
+    recoverSofiaSession,
     sofiaContextDegraded: state.sofiaContextIssue !== null,
     sofiaStatusMessage: state.sofiaContextIssue?.message ?? null,
     sofiaContextRetryable: state.sofiaContextIssue?.retryable ?? false,

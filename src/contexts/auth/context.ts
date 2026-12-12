@@ -12,6 +12,7 @@ export const AuthContext = createContext<AuthContextType>({
   liaDegraded: false,
   liaStatusMessage: null,
   retryConversations: async () => false,
+  recoverSofiaSession: async () => false,
   sofiaContextDegraded: false,
   sofiaStatusMessage: null,
   sofiaContextRetryable: false,

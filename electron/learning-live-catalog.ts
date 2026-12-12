@@ -1,4 +1,5 @@
 import { LIVE_CATALOG_CAPABILITIES_HEADER, liveCatalogRequestSchema, liveCatalogResponseSchema, type LiveCatalogResult } from '../src/shared/learning-live-catalog';
+import { learningSessionRejected } from '../src/shared/learning-live-session';
 import { learningLiveEndpoint, readLearningResponse } from './learning-live-http';
 import type { LearningWorkspaceDependencies } from './learning-workspace-access';
 import { createLogger } from './utils/logger';
@@ -16,7 +17,7 @@ async function catalogHttpFailure(response: Response): Promise<Extract<LiveCatal
     } catch {
       // Un cuerpo ajeno o demasiado grande no cambia el diagnóstico HTTP.
     }
-    return { success: false, code: 'not_ready', error: 'Learning no pudo validar tu sesión. Vuelve a iniciar sesión en Hub.' };
+    return learningSessionRejected;
   }
   await response.body?.cancel().catch(() => undefined);
   if (response.status === 403) return { success: false, code: 'access_denied', error: 'No tienes acceso a las sesiones de esta organización.' };

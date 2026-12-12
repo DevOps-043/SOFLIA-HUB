@@ -175,7 +175,7 @@ describe('frontera HTTP del estudio', () => {
       .mockResolvedValueOnce(new Response('{}', { status: 404 }))
       .mockResolvedValueOnce(new Response('{}', { status: 405 }));
     expect(await requestLearningStudio(input, { ...deps, fetcher })).toEqual({ success: false, code: 'unavailable', error: 'El estudio de Learning todavía no está habilitado para Soflia Hub.' });
-    expect(await requestLearningStudio(input, { ...deps, fetcher })).toMatchObject({ code: 'not_ready', error: 'Learning no pudo validar tu sesión. Vuelve a iniciar sesión en Hub.' });
+    expect(await requestLearningStudio(input, { ...deps, fetcher })).toEqual({ success: false, code: 'not_ready', reason: 'session_rejected', error: 'Learning no pudo validar tu sesión. Vuelve a iniciar sesión en Hub.' });
     expect(await requestLearningStudio(input, { ...deps, fetcher })).toMatchObject({ code: 'access_denied' });
     for (let index = 0; index < 2; index++) expect(await requestLearningStudio(input, { ...deps, fetcher })).toMatchObject({ code: 'unavailable' });
   });

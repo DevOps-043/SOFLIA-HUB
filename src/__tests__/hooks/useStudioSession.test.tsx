@@ -3,6 +3,10 @@ import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { useStudioSession } from '../../components/learning-live/instructor/useStudioSession';
 import { emptyStudioState } from '../../shared/live-studio-domain';
 import type { StudioSnapshot } from '../../shared/live-studio.contract';
+import { learningSessionRejected } from '../../shared/learning-live-session';
+
+const auth = vi.hoisted(() => ({ recoverSofiaSession: vi.fn(async () => false) }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 
 const ref={organization_slug:'prueba',session_id:'00000000-0000-4000-8000-000000000031'};
 const studio=vi.fn(),watch=vi.fn(),unwatch=vi.fn();let invalidate:(notice:unknown)=>void;
@@ -15,6 +19,31 @@ beforeEach(()=>{
 afterEach(()=>{delete window.learningLive;});
 
 describe('suscripción y recuperación del estudio',()=>{
+  it('descarta el acceso anterior y vuelve a consultar el aula tras renovar SOFIA', async () => {
+    const { result } = renderHook(() => useStudioSession(ref));
+    await waitFor(() => expect(result.current.snapshot?.session_id).toBe(ref.session_id));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    studio.mockClear();
+    studio.mockResolvedValueOnce(learningSessionRejected);
+    let finish!: (recovered: boolean) => void;
+    auth.recoverSofiaSession.mockReturnValueOnce(new Promise<boolean>(resolve => { finish = resolve; }));
+    let reading!: Promise<void>;
+    act(() => { reading = result.current.refresh(); });
+    await waitFor(() => expect(auth.recoverSofiaSession).toHaveBeenCalledOnce());
+    expect(result.current.snapshot).toBeNull();
+    await act(async () => { finish(true); await reading; });
+    expect(result.current.snapshot?.session_id).toBe(ref.session_id);
+    expect(studio.mock.calls).toEqual([[ref, { type: 'snapshot' }], [ref, { type: 'snapshot' }]]);
+  });
+  it('mantiene el acceso cerrado si Learning rechaza también la credencial renovada', async () => {
+    studio.mockResolvedValueOnce(learningSessionRejected).mockResolvedValueOnce(learningSessionRejected);
+    auth.recoverSofiaSession.mockResolvedValueOnce(true);
+    const { result } = renderHook(() => useStudioSession(ref));
+    await waitFor(() => expect(result.current.error).toBe(learningSessionRejected.error));
+    expect(studio).toHaveBeenCalledTimes(2);
+    expect(auth.recoverSofiaSession).toHaveBeenCalledOnce();
+    expect(watch).not.toHaveBeenCalled();
+  });
   it('conserva el identificador del mensaje cuando reintenta un comando sin respuesta',async()=>{
     const {result}=renderHook(()=>useStudioSession(ref));
     await waitFor(()=>expect(watch).toHaveBeenCalledOnce());

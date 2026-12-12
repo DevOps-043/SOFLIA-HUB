@@ -12,7 +12,9 @@ El sistema MUST derivar actor y rol en servidor, persistir comandos idempotentes
 - **THEN** Hub informa que el estudio aún no está habilitado, sin atribuir el fallo a permisos académicos del usuario
 #### Scenario: Sesión vencida
 - **WHEN** Learning responde 401 desde el handler bearer sin el marcador del filtro web
-- **THEN** Hub solicita iniciar sesión nuevamente y conserva un mensaje distinto del rechazo académico 403
+- **THEN** Hub descarta el acceso anterior al aula y, al consultar la agenda o el estado del aula, intenta renovar la credencial SOFIA de la misma cuenta y repite la consulta una vez
+- **AND** si la renovación falla o el acceso vuelve a rechazarse, Hub solicita iniciar sesión nuevamente
+- **AND** el rechazo académico 403 conserva su diagnóstico y el Hub no reactiva operaciones de escritura ni el ingreso audiovisual por su cuenta
 #### Scenario: Sesión eliminada
 - **WHEN** el handler responde 404 «Sesión no encontrada» después de un acceso válido
 - **THEN** Hub revoca el aula y descarta el grant previo, sin confundirlo con una ruta no publicada

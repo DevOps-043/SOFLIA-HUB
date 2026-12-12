@@ -24,3 +24,4 @@ Main SHALL custodiar el refresh token SOFIA cifrado por el sistema operativo. Co
 #### Scenario: Renovación de token
 - **WHEN** el proveedor renueva SOFIA y main verifica el token vigente
 - **THEN** main reemplaza la credencial guardada de forma cifrada
+- **AND** el renderer conserva el estado de la cuenta si la identidad renovada coincide con la que adoptó al iniciar sesión

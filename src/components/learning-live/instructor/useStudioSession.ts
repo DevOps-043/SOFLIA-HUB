@@ -1,11 +1,13 @@
 import { keepConfirmedSessionStatus } from '../../../shared/studio-session-status';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LearningLiveSessionReference } from '../../../shared/learning-live-session';
+import { isLearningSessionRejected, learningSessionRejected, type LearningLiveSessionReference } from '../../../shared/learning-live-session';
+import { useAuth } from '../../../contexts/AuthContext';
 import { STUDIO_TUTOR_UNAVAILABLE, type StudioCommand, type StudioSnapshot } from '../../../shared/live-studio.contract';
 import { onStudioInvalidation, studioCommand, studioOperation, uploadStudioFile } from '../../../services/live-studio-service';
 import { StudioAssetUrls } from '../../../services/studio-asset-urls';
 
 export function useStudioSession(reference: LearningLiveSessionReference) {
+  const { recoverSofiaSession } = useAuth();
   const slug = reference.organization_slug, session = reference.session_id;
   const scope = slug + ':' + session;
   const [scopedSnapshot, setScopedSnapshot] = useState<{ scope: string; value: StudioSnapshot } | null>(null);
@@ -45,21 +47,33 @@ export function useStudioSession(reference: LearningLiveSessionReference) {
     if (reading.current) { dirty.current = true; return; }
     reading.current = true;
     const generation = epoch.current;
+    const query = () => studioOperation({ organization_slug: slug, session_id: session }, { type: 'snapshot' });
+    let attemptedRecovery = false;
     try {
       do {
         dirty.current = false;
-        const order = ++requestOrder.current;
-        const result = await studioOperation({ organization_slug: slug, session_id: session }, { type: 'snapshot' });
+        let order = ++requestOrder.current;
+        let result = await query();
         if (generation !== epoch.current || !accept(order, result)) return;
+        if (!attemptedRecovery && isLearningSessionRejected(result)) {
+          attemptedRecovery = true;
+          if (await recoverSofiaSession() && generation === epoch.current) {
+            order = ++requestOrder.current;
+            result = await query();
+            if (generation !== epoch.current || !accept(order, result)) return;
+          }
+          if (generation !== epoch.current) return;
+        }
         if (!result.success || !result.snapshot) {
           setReadError(result.success ? 'Learning no devolvió el estado del estudio.' : result.error);
           return;
         }
         setReadError('');
+        setError(previous => previous === learningSessionRejected.error ? '' : previous);
         if (!current.current || result.snapshot.user_id !== current.current.user_id || result.snapshot.can_manage !== current.current.can_manage || result.snapshot.state.revision >= current.current.state.revision) { current.current = assets.current.normalize(keepConfirmedSessionStatus(current.current, result.snapshot), Date.now()); setSnapshot(current.current); }
       } while (dirty.current);
     } finally { if (generation === epoch.current) reading.current = false; }
-  }, [slug, session, accept, setSnapshot]);
+  }, [slug, session, accept, setSnapshot, recoverSofiaSession]);
   const subscribe = useCallback(async () => {
     if(watching.current)return;
     if(!current.current){setRealtime('Realtime no disponible');return;}
