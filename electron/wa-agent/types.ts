@@ -12,6 +12,7 @@
  * cancela automáticamente si no hay respuesta.
  */
 export interface PendingConfirmation {
+  jid?: string;
   toolName: string;
   args: Record<string, any>;
   resolve: (confirmed: boolean) => void;

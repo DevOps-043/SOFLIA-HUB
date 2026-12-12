@@ -137,7 +137,9 @@ export class PassiveSkillsService {
 
   async deleteRule(ruleId: string): Promise<boolean> {
     const id = String(ruleId || '').trim();
-    if (!id) return false;
+    if (!id || this.deps.taskScheduler.getTasks().some((task) => task.id === id && task.kind === 'legacy_prompt')) {
+      return false;
+    }
 
     const userId = this.userId();
     if (userId) {

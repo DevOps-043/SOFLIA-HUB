@@ -13,6 +13,7 @@ import { registerCommunicationHubHandlers } from '../../communication-hub-handle
 import { DEFAULT_CONFIG } from '../../whatsapp/types';
 import type { WhatsAppService } from '../../whatsapp-service';
 import type { TelegramService } from '../../telegram-service';
+import type { ScheduledTaskInfo } from '../../task-scheduler';
 import type { MainRuntimeState } from '../../main/runtime-state';
 
 const legacyMocks = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), user: vi.fn(), memberships: vi.fn() }));
@@ -32,9 +33,19 @@ export function legacyChannelFixture() {
   const telegram = { getStatus: vi.fn(async () => ({ success: true, configured: true, enabled: true, polling: true, recent_chats: [], last_error: 'error privado' })), updateConfig: vi.fn(async () => ({ success: true })), testConnection: vi.fn(async () => ({ success: true })), sendMessage: vi.fn(async () => ({ success: true })), listRecentChats: vi.fn(async () => ({ success: true, chats: [] })) };
   const service = new CommunicationHubService({ waService: wa, telegramService: telegram }); service.init();
   const init = vi.fn(), briefing = vi.fn();
+  const routine: ScheduledTaskInfo = {
+    id: 'rutina-ficticia', kind: 'legacy_prompt', channels: ['whatsapp'],
+    cronExpression: '0 8 * * *', prompt: 'Instrucción privada de prueba',
+    phoneNumber: '5215555555555', createdAt: '2026-08-15T00:00:00.000Z',
+  };
+  const scheduler = {
+    getTask: vi.fn((id: string) => id === routine.id ? routine : null),
+    listLegacyWhatsAppRoutines: vi.fn(() => [{ id: routine.id, cronExpression: routine.cronExpression, endsOn: null, status: 'active' }]),
+    cancelLegacyWhatsAppTask: vi.fn(async (task: ScheduledTaskInfo) => task === routine),
+  };
   const state = { win: hub.window, orbWin: orb.window } as unknown as MainRuntimeState;
-  registerMainServiceIpcHandlers({ services: { waService: wa as unknown as WhatsAppService, communicationHubService: service, dailyBriefingService: { updateConfig: briefing } }, state, initWhatsAppAgent: init });
+  registerMainServiceIpcHandlers({ services: { waService: wa as unknown as WhatsAppService, communicationHubService: service, taskScheduler: scheduler, dailyBriefingService: { updateConfig: briefing } }, state, initWhatsAppAgent: init });
   registerTelegramHandlers(telegram as unknown as TelegramService, service, () => [hub.window, orb.window]); registerCommunicationHubHandlers(service, () => [hub.window, orb.window]);
   const call = (channel: string, ...args: unknown[]) => legacyHarness._getHandler(channel)(hub.event, ...args);
-  return { hub, orb, state, wa, telegram, status, service, init, briefing, call, send: () => (hub.sender as unknown as { send: ReturnType<typeof vi.fn> }).send };
+  return { hub, orb, state, wa, telegram, status, service, init, briefing, call, scheduler, routine, send: () => (hub.sender as unknown as { send: ReturnType<typeof vi.fn> }).send };
 }

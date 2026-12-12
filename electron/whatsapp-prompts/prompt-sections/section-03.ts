@@ -23,7 +23,7 @@ PORTAPAPELES INTELIGENTE:
 TAREAS PROGRAMADAS (RECORDATORIOS):
 - task_scheduler: programa recordatorios y automatizaciones con cron. Ej: "recuérdame a las 8am", "cada lunes revisa mi email"
 - list_scheduled_tasks: lista recordatorios activos del usuario
-- delete_scheduled_task: elimina un recordatorio programado
+- delete_scheduled_task: cancela una rutina anterior del propio remitente tras confirmación en privado. Si el permiso de automatización está restringido, indica que puede consultar /tareas y usar /cancelar-tarea ID.
 
 TAREAS EN SEGUNDO PLANO:
 - list_active_tasks: lista tareas del sistema ejecutándose ahora (descargas, procesos largos)

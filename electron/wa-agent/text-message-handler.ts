@@ -74,7 +74,7 @@ export async function handleWhatsAppTextMessage(input: {
   }
 
   const pending = input.pendingConfirmations.get(input.senderNumber);
-  if (pending) {
+  if (pending && (pending.toolName !== 'delete_scheduled_task' || pending.jid === input.jid && !input.isGroup)) {
     const lower = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
     const confirmed = lower === 'si' || lower === 'yes' || lower === 'confirmar' || lower === 'confirmo';
     clearTimeout(pending.timeout);

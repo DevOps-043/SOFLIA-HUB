@@ -15,6 +15,13 @@ vi.mock('../main/hub-session', () => ({ getHubSessionUserId: () => null }));
 
 import { PassiveSkillsService } from '../passive-skills/service';
 
+it('una baja de Skill pasiva no puede retirar una rutina heredada del dispositivo', async () => {
+  const taskScheduler = crearPlanificador([tareaPasiva('heredada', { kind: 'legacy_prompt' })]);
+  const service = new PassiveSkillsService({ taskScheduler: taskScheduler as never, getUserId: () => 'usuario' });
+  await expect(service.deleteRule('heredada')).resolves.toBe(false);
+  expect(taskScheduler.deleteTask).not.toHaveBeenCalled();
+});
+
 /** Planificador falso: guarda tareas en memoria y expone lo mismo que el real. */
 function crearPlanificador(tareasIniciales: any[] = []) {
   const tareas = new Map<string, any>(tareasIniciales.map((t) => [t.id, t]));

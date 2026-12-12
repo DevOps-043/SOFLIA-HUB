@@ -34,5 +34,9 @@ export function buildHelpText(isGroup: boolean): string {
     ? 'En grupos, solo respondo si me etiquetas (@SofLIA), usas el prefijo /soflia, o incluyes mi nombre "soflia" en tu mensaje.'
     : 'Tip: tambien puedes pedir cosas como "dame mis correos a las 8 am" o "prende las luces de mi cuarto a las 9 pm" y lo guardare como workflow pasivo.';
 
-  return [...HELP_LINES, ...activationLine, '/help - Esta ayuda', '', footer].join('\n');
+  const routines = isGroup ? [] : [
+    '/tareas - Ver mis rutinas anteriores de WhatsApp',
+    '/cancelar-tarea ID - Solicitar la cancelación de una de mis rutinas',
+  ];
+  return [...HELP_LINES, ...activationLine, ...routines, '/help - Esta ayuda', '', footer].join('\n');
 }

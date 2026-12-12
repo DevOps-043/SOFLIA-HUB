@@ -9,6 +9,7 @@ import { PersonalWhitelistCard } from './whatsapp-setup/PersonalWhitelistCard';
 import { SecurityFooter } from './whatsapp-setup/SecurityFooter';
 import { WhatsAppDisconnectedState } from './whatsapp-setup/WhatsAppDisconnectedState';
 import { WhatsAppPairingState } from './whatsapp-setup/WhatsAppPairingState';
+import { WhatsAppLegacyRoutinesCard } from './whatsapp-setup/WhatsAppLegacyRoutinesCard';
 import { WhatsAppPassiveSkillsCard } from './whatsapp-setup/WhatsAppPassiveSkillsCard';
 import { WhatsAppHistoryCard } from './whatsapp-setup/WhatsAppHistoryCard';
 import { WhatsAppSetupHeader } from './whatsapp-setup/WhatsAppSetupHeader';
@@ -34,6 +35,10 @@ export function WhatsAppSetup({ isOpen, onClose, apiKey, embedded = false }: Wha
 
   const showDisconnected = setup.isAvailable && !setup.status.connected && !setup.status.qr && !setup.connecting;
   const showPairing = setup.isAvailable && !setup.status.connected && (setup.connecting || Boolean(setup.status.qr));
+  const canManageLegacyRoutines = isOrgAdmin && isOpen && typeof window.whatsApp?.listLegacyRoutines === 'function';
+  const legacyRoutines = canManageLegacyRoutines && (
+    <WhatsAppLegacyRoutinesCard key={`${actor.userId}:${actor.organizationId}`} />
+  );
 
   const content = (
     <div
@@ -49,6 +54,7 @@ export function WhatsAppSetup({ isOpen, onClose, apiKey, embedded = false }: Wha
         {!setup.isAvailable && <WhatsAppUnavailableState />}
         {showDisconnected && <WhatsAppDisconnectedState onConnect={setup.handleConnect} />}
         {showPairing && <WhatsAppPairingState connecting={setup.connecting} qr={setup.status.qr} />}
+        {!setup.status.connected && legacyRoutines && <div className="mt-6">{legacyRoutines}</div>}
 
         {setup.isAvailable && setup.status.connected && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -163,6 +169,7 @@ export function WhatsAppSetup({ isOpen, onClose, apiKey, embedded = false }: Wha
                   />
 
                   {isOrgAdmin && <WhatsAppPassiveSkillsCard selectedTarget={setup.selectedPersonalizationTarget} />}
+                  {legacyRoutines}
 
                   {isOrgAdmin && (
                     <WhatsAppHistoryCard

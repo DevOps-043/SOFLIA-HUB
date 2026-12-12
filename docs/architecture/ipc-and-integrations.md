@@ -350,7 +350,7 @@ aprobación fabricada del renderer. El servicio comprueba capacidad, política,
 perfil y control humano; el borrado pregunta en main. Responde con biblioteca
 versionada, cancelación o error saneado. No existe IPC de ejecución de atajos.
 
-La allowlist actual contiene 551 canales derivados de cinco arrays (86, 52, 63, 162 y 188). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
+La allowlist actual contiene 553 canales derivados de cinco arrays (86, 54, 63, 162 y 188). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
 el catalogo y su validador deben actualizarse juntos.
 
 | Namespace | Canales | Proposito |
@@ -361,7 +361,8 @@ el catalogo y su validador deben actualizarse juntos.
 | `memory` | 14 | contexto, facts y skills |
 | `orb` | 19 | dictado, TTS, apertura, comandos humanos del navegador y ventana flotante |
 | `monitoring`, `gmail`, `remote-node` | 13 cada uno | actividad; correo; host remoto |
-| `meeting`, `whatsapp` | 12 cada uno | runs/approvals/sync; conexion/config/status |
+| `meeting` | 12 | runs, aprobaciones y sincronización |
+| `whatsapp` | 14 | conexión, configuración, estado y rutinas locales heredadas |
 | `meeting-live` | 11 | audio, segmentos, deteccion y estado live |
 | `channels` | 10 | hub multicanal (WhatsApp y Telegram) |
 | `passive-skills` | 3 | consulta, alta y baja de Skills pasivas |
@@ -1240,6 +1241,9 @@ La gestión de proyectos añade operaciones de dominio para tareas, comentarios,
 Los handlers heredados comparten el control de concurrencia y autorización del
 Hub. Las operaciones del dispositivo requieren sesión y organización vigentes
 y rol owner/admin. Iniciar WhatsApp abre el emparejamiento del proveedor.
+`whatsapp:list-legacy-routines` consulta identificador, cron, fecha de fin y
+estado sin depender de la conexión de WhatsApp. `whatsapp:cancel-legacy-routine`
+valida el identificador y solicita aprobación nativa antes de persistir la baja.
 Guardar la personalización, reducir acceso y probar la conexión de Telegram
 son operaciones directas. Ajustes guarda los permisos de cada número juntos.
 Main solicita confirmación si se conceden permisos, cambia el número maestro,

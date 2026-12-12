@@ -14,6 +14,7 @@ export const BLOCKED_TOOLS_WA = new Set<string>([
 
 export const CONFIRM_TOOLS_WA = new Set([
   'delete_item',
+  'delete_scheduled_task',
   'send_email',
   'execute_command',
   'open_application',

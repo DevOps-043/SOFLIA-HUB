@@ -25,6 +25,8 @@ const routes: Array<[string, () => Promise<unknown>]> = [
   ['whatsapp:connect', () => getWhatsAppApi().connect()],
   ['whatsapp:disconnect', () => getWhatsAppApi().disconnect()],
   ['whatsapp:get-status', () => getWhatsAppApi().getStatus()],
+  ['whatsapp:list-legacy-routines', () => getWhatsAppApi().listLegacyRoutines()],
+  ['whatsapp:cancel-legacy-routine', () => getWhatsAppApi().cancelLegacyRoutine(f.routine.id)],
   ['whatsapp:get-conversation-history', () => getWhatsAppApi().getConversationHistory({ actor, limit: 25 })],
   ['whatsapp:get-conversation-history-stats', () => getWhatsAppApi().getConversationHistoryStats(actor)],
   ['whatsapp:set-allowed-numbers', () => getWhatsAppApi().setAllowedNumbers(['5215555555555'], actor)],
@@ -41,6 +43,26 @@ const routes: Array<[string, () => Promise<unknown>]> = [
 describe('Renderer, preload y handlers de canales heredados', () => {
   it.each(routes)('conecta %s con el handler autorizado', async (channel, action) => {
     const result = await action(); expect(invoke).toHaveBeenCalledWith(channel, ...invoke.mock.calls[0].slice(1)); expect(result).not.toMatchObject({ success: false });
+  });
+  it('administra rutinas locales con WhatsApp desconectado y oculta datos privados', async () => {
+    f.status.connected = false;
+    const result = await getWhatsAppApi().listLegacyRoutines();
+    expect(result).toMatchObject({ success: true, routines: [{ id: f.routine.id }] });
+    expect(JSON.stringify(result)).not.toContain(f.routine.prompt);
+    expect(JSON.stringify(result)).not.toContain(f.routine.phoneNumber);
+    expect(await getWhatsAppApi().cancelLegacyRoutine(f.routine.id)).toEqual({ success: true, cancelled: true });
+    expect(f.scheduler.cancelLegacyWhatsAppTask).toHaveBeenCalledWith(f.routine);
+    expect(f.wa.sendText).not.toHaveBeenCalled();
+  });
+  it('rechaza bajas heredadas sin rol, con ID inválido o sin aprobación', async () => {
+    expect(await getWhatsAppApi().cancelLegacyRoutine('../invalido')).toMatchObject({ success: false });
+    expect(f.scheduler.getTask).not.toHaveBeenCalled();
+    vi.mocked(reviewInApp).mockResolvedValueOnce({ response: 0, checkboxChecked: false });
+    expect(await getWhatsAppApi().cancelLegacyRoutine(f.routine.id)).toMatchObject({ success: false });
+    legacyMocks.memberships.mockReturnValue({ data: [{ organization_id: 'org', role: 'member', status: 'active' }], error: null });
+    expect(await getWhatsAppApi().listLegacyRoutines()).toMatchObject({ success: false });
+    expect(await getWhatsAppApi().cancelLegacyRoutine(f.routine.id)).toMatchObject({ success: false });
+    expect(f.scheduler.cancelLegacyWhatsAppTask).not.toHaveBeenCalled();
   });
   it('un miembro no modifica la configuración a través del wrapper', async () => {
     legacyMocks.memberships.mockReturnValue({ data: [{ organization_id: 'org', role: 'member', status: 'active' }], error: null });
