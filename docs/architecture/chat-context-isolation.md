@@ -20,6 +20,10 @@ publicaciones anteriores.
 El proveedor del visor de artefactos, que envuelve la vista de chat, usa ese
 mismo ámbito estable. El primer guardado conserva la vista y su generación.
 El cambio de chat o identidad reinicia el visor junto con la vista anterior.
+En el chat activo, los borradores UTF-8 sobreviven al cambio de pestaña y al
+cierre del visor. Los archivos locales abiertos aparecen en Archivos durante
+ese mismo ámbito. Guardar como copia publica un nuevo archivo en el destino
+confirmado por la persona.
 
 Cada destino tiene su handler, último snapshot y debounce. Un render no los
 reemplaza y flush recorre los destinos pendientes. Conversación y mensaje del

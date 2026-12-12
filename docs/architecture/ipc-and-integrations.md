@@ -343,7 +343,7 @@ aprobación fabricada del renderer. El servicio comprueba capacidad, política,
 perfil y control humano; el borrado pregunta en main. Responde con biblioteca
 versionada, cancelación o error saneado. No existe IPC de ejecución de atajos.
 
-La allowlist actual contiene 550 canales derivados de cinco arrays (85, 52, 63, 162 y 188). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
+La allowlist actual contiene 552 canales derivados de cinco arrays (85, 52, 63, 162 y 190). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
 el catalogo y su validador deben actualizarse juntos.
 
 | Namespace | Canales | Proposito |
@@ -1104,8 +1104,8 @@ recuperación: [aislamiento de chats](chat-context-isolation.md).
 <!-- evidence: electron/preload/artifact-viewer-api.ts -->
 <!-- evidence: src/services/artifact-viewer.ts -->
 
-`artifact-viewer:preview`, `pick`, `open-external` y `save-copy` son cuatro
-operaciones cerradas del frame principal del Hub. El contrato compartido vive
+`artifact-viewer:preview`, `pick`, `open-external`, `save-copy`, `edit-source`
+y `save-edited-copy` son operaciones cerradas del frame principal del Hub. El contrato compartido vive
 en `src/shared/artifact-viewer.ts`. El visor resuelve referencias de equipo
 (trabajo/archivo UUID) o IDs efímeros de archivos elegidos en el selector nativo.
 No acepta rutas desde IPC ni devuelve rutas del disco. Autorización y generación
@@ -1123,11 +1123,21 @@ un preámbulo inmutable cierra WebRTC y main bloquea navegación. Word usa el mi
 en modo de lectura con scripts denegados. PDF usa PDF.js en un worker local e imágenes
 se decodifican en main. Los blobs de imágenes se revocan y el worker PDF se destruye al desmontar su vista.
 
-Guardar copia usa un selector nativo y creación exclusiva, sin sobrescribir
-originales. Abrir fuera requiere una acción explícita y un formato permitido;
-La apertura externa usa una copia temporal de los bytes verificados, evitando
-la sustitución de la ruta original. HTML permanece en el sandbox. No hay
-edición Office ni ejecución de binarios.
+Guardar copia usa un selector nativo y creación exclusiva. La edición admite
+MD, TXT, JSON, CSV, HTML y HTM completos en UTF-8. Guarda una nueva copia de la
+misma extensión y la abre por referencia local. Main valida formato, contenido,
+hash y sesión de nuevo al volver del selector. Publica los bytes preparados con
+un enlace exclusivo en el directorio elegido, que debe admitir enlaces
+físicos. El borrador vive en memoria en el ámbito del chat. En PDF, el worker
+local serializa anotaciones de texto y resaltado como una revisión incremental.
+`save-edited-copy` también admite esa revisión en un `Uint8Array` de hasta 20 MB.
+Main comprueba el prefijo idéntico al PDF autorizado y el puntero final de la
+revisión. Office e imágenes se abren en modo lectura. El PDF ofrece ajuste al ancho y a página
+completa, zoom, navegación y texto por página bajo demanda.
+
+Abrir fuera requiere una acción explícita y un formato permitido. La apertura
+externa usa una copia temporal de los bytes verificados. HTML permanece en el
+sandbox.
 Véase [especificación del visor](../../openspec/changes/preview-generated-artifacts/specs/artifact-preview/spec.md).
 
 ## Selector local de pantalla

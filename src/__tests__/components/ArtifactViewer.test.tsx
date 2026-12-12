@@ -99,6 +99,51 @@ it('cancelar el selector mantiene el visor actual y desmontarlo descarta selecci
   await act(async () => finish(preview)); expect(screen.queryByLabelText('Visor de archivos')).not.toBeInTheDocument();
 });
 
+it('conserva el borrador al cambiar de pestaña y abre la copia al confirmar el guardado', async () => {
+  const copy = { reference: { kind: 'local' as const, id: 'copia' }, name: 'propuesta-editada.md', extension: 'md', bytes: 15 };
+  const edited = '# Propuesta editada';
+  vi.spyOn(artifactViewerService, 'preview').mockImplementation(async reference => reference.kind === 'local'
+    ? { ...copy, content: { kind: 'markdown', text: edited, truncated: false } }
+    : { ...preview, reference });
+  vi.spyOn(artifactViewerService, 'editSource').mockResolvedValue('# Base');
+  const save = vi.spyOn(artifactViewerService, 'saveEditedCopy').mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('Ya existe')).mockResolvedValueOnce(copy);
+  renderViewer();
+  fireEvent.click(screen.getByRole('button', { name: 'Abrir propuesta.md' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+  const editor = await screen.findByRole('textbox', { name: 'Contenido del archivo' });
+  expect(screen.queryByRole('button', { name: 'Guardar copia' })).not.toBeInTheDocument();
+  fireEvent.change(editor, { target: { value: edited } });
+  fireEvent.click(screen.getByRole('button', { name: 'sintesis.md' }));
+  fireEvent.click(screen.getByRole('button', { name: 'propuesta.md' }));
+  expect(await screen.findByRole('textbox', { name: 'Contenido del archivo' })).toHaveValue(edited);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Guardar como copia' })); });
+  expect(screen.getByRole('textbox', { name: 'Contenido del archivo' })).toHaveValue(edited);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar como copia' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe');
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Contenido del archivo' }), { key: 's', ctrlKey: true });
+  expect(await screen.findByRole('heading', { name: 'propuesta-editada.md' })).toBeInTheDocument();
+  expect(await screen.findByText('Propuesta editada')).toBeInTheDocument();
+  expect(save).toHaveBeenLastCalledWith({ reference: preview.reference, text: edited });
+});
+
+it('aplica formato Markdown al borrador y lo representa sin volver a leer el archivo', async () => {
+  const read = vi.spyOn(artifactViewerService, 'editSource').mockResolvedValue('Propuesta inicial');
+  vi.spyOn(artifactViewerService, 'preview').mockResolvedValue(preview);
+  renderViewer();
+  fireEvent.click(screen.getByRole('button', { name: 'Abrir propuesta.md' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+  const editor = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Contenido del archivo' });
+  editor.setSelectionRange(0, 9);
+  fireEvent.click(screen.getByRole('button', { name: 'Negrita' }));
+  expect(editor).toHaveValue('**Propuesta** inicial');
+  expect(editor.selectionStart).toBe(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Vista previa del borrador' }));
+  const draft = screen.getByRole('region', { name: 'Representación del borrador' });
+  expect(draft.querySelector('strong')).toHaveTextContent('Propuesta');
+  expect(draft).toHaveTextContent('inicial');
+  expect(read).toHaveBeenCalledOnce();
+});
+
 it('ajusta el visor con teclado sin recargar y mantiene acciones en la cabecera', async () => {
   localStorage.removeItem('soflia:artifact-viewer-width');
   const read = vi.spyOn(artifactViewerService, 'preview').mockResolvedValue(preview);
