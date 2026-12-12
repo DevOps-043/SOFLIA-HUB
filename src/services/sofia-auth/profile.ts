@@ -4,10 +4,8 @@ import type { SofiaOrganization, SofiaTeam, SofiaUserProfile } from '../../lib/s
 /**
  * Error de una consulta a SOFIA con el paso y el codigo de PostgREST intactos.
  *
- * `fetchSofiaUserProfile` sigue devolviendo `null` ante cualquier fallo (el
- * llamador distingue "sin membresia" de "no disponible" por eso), pero perder el
- * motivo hacia indistinguibles un corte de red, un rechazo de permisos y una
- * fila ausente. El diagnostico va al log, nunca a la interfaz.
+ * El diagnóstico permite distinguir fallos de red, rechazos de permisos y
+ * errores de esquema. El perfil y las membresías son necesarios para el acceso.
  */
 class SofiaQueryError extends Error {
   constructor(readonly step: string, readonly detail: Record<string, unknown>) {
@@ -61,7 +59,10 @@ export async function fetchSofiaUserProfile(userId: string): Promise<SofiaUserPr
     if (membershipsError) throw describe('organization_users', membershipsError);
 
     const organizations = collectOrganizations(memberships || []);
-    const teams = await fetchActiveTeams((memberships || []).filter((item: any) => item.team_id).map((item: any) => item.team_id));
+    const teamIds = (memberships ?? []).flatMap(({ status, team_id }) =>
+      status === 'active' && team_id ? [team_id] : []
+    );
+    const teams = await fetchActiveTeams(teamIds);
     const fullName = user.display_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username;
 
     return {
@@ -116,7 +117,19 @@ function collectOrganizations(memberships: any[]): SofiaOrganization[] {
 
 async function fetchActiveTeams(teamIds: string[]): Promise<SofiaTeam[]> {
   if (teamIds.length === 0 || !sofiaSupa) return [];
-  const { data: teamsData, error: teamsError } = await sofiaSupa.from('organization_teams').select('*').in('id', teamIds).eq('is_active', true);
-  if (teamsError) throw describe('organization_teams', teamsError);
-  return teamsData || [];
+  try {
+    const { data, error } = await sofiaSupa
+      .from('organization_teams')
+      .select('id, organization_id, zone_id, name, description, code, is_active')
+      .in('id', [...new Set(teamIds)])
+      .eq('is_active', true);
+    if (error) throw describe('organization_teams', error);
+    return data ?? [];
+  } catch (error) {
+    const code = error instanceof SofiaQueryError ? error.detail.code : undefined;
+    console.warn('[SOFIA] No se pudieron cargar los detalles de equipo. Se conserva el perfil.', {
+      codigo: typeof code === 'string' && /^[A-Z0-9]{5,8}$/.test(code) ? code : undefined,
+    });
+    return [];
+  }
 }

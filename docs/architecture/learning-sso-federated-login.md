@@ -69,6 +69,13 @@ hace un cliente OAuth público sin `client_secret`.
 12. **Resolución de perfil (camino común).** `sofiaAuth.completeSofiaSsoSession(session, signal)` comparte con el login por contraseña la resolución de perfil mediante `get_desktop_user_profile`, las membresías y el snapshot local. No consulta `public.users` por correo ni demuestra equivalencia del ID de perfil con el UUID Auth. La señal se revisa antes/después de las esperas; una operación revocada no inicia persistencia ni un logout compensatorio sobre otra identidad. La denegación vigente intenta cerrar la sesión SDK; una llamada ya enviada puede tener efecto y no se declara revocación remota garantizada.
 13. **Federación a Lia.** `ensureLiaSession(email, accessToken)` sigue exactamente el mismo camino que el login por contraseña — sin cambios, sin una segunda credencial.
 
+La membresía organizacional activa habilita el acceso. El Hub consulta
+`organization_teams` para mostrar el nombre del equipo y seleccionarlo en el
+contexto de la organización cuando una membresía activa trae un equipo asignado.
+Si la consulta falla, incluso con un `403`, la sesión conserva la organización
+y queda sin detalles de equipos. El inicio por contraseña, el SSO y la
+restauración comparten esta [lectura de perfil](../../src/services/sofia-auth/profile.ts).
+
 La solicitud viva conserva su intención y estado de reclamación hasta finalizar
 el canje. Un retorno se reclama una sola vez; cancelar durante creación,
 canje, perfil o recuperación impide etapas posteriores. Otro acceso o cierre
