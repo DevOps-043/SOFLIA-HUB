@@ -123,6 +123,24 @@ con una captura de Chrome sin interfaz a 1560 × 900 sobre la fixture local.
   Zoom y Meet. Pruebas: el runtime no reproduce la captura en ningún video
   visible; la tarjeta ofrece «Dejar de compartir» y «Ver participantes».
 
+## Sexta ronda: salas de audio y video
+
+- En `index.esm.js` de Video SDK 2.6.0:
+  - `createRooms` agrega con `addBreakoutRooms` (`rooms.push`); no hay API pública para borrar salas.
+  - `openRooms` rechaza ids que aún no están en su estado.
+  - `openRooms` espera `controlStatus === InProgress` sin plazo.
+- La sincronización comparaba la lista completa con el plan. Tras un reparto
+  anterior, la lista incluía las salas cerradas. Entonces cerraba las salas
+  recién abiertas y repetía el ciclo, que coincide con la captura del usuario.
+- Pruebas nuevas:
+  - un nuevo reparto ignora las salas viejas y no vuelve a cerrar;
+  - el límite de 50 salas;
+  - el error con motivo y la visita rechazada no bloquean la cola de medios;
+  - la etiqueta del panel.
+- El simulador de las pruebas acumula salas como el SDK real.
+- Se conservaron los cambios pendientes que ya estaban en `academic-rooms.ts`
+  y `studio-call.ts`: límite de tiempo por llamada y estado `error` con detalle.
+
 ## Pendiente
 
 - No se ejecutó `npm run verify:pr`.

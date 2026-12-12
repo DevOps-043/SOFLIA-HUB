@@ -36,6 +36,8 @@ export type StudioMediaRuntime = ReturnType<typeof useStudioMedia> & {
   /** Calidad medida de la pantalla compartida (envío del instructor o recepción del alumno). */
   shareStats?: StudioShareStats | null;
   videoQuality?: StudioVideoQuality;
+  /** Reenvía el plan de salas a la llamada tras un error del proveedor. */
+  retryRooms?: () => void;
   setVideoQuality?: (quality: StudioVideoQuality) => void;
 };
 export const StudioMediaContext = createContext<StudioMediaRuntime | null>(null);

@@ -13,7 +13,8 @@ function fixture(host=true){
   let status=1;
   const api={isSubsessionEnabled:()=>true,getSubsessionList:()=>rooms,getSubsessionStatus:()=>status,getCurrentSubsession:()=>({subsessionId:''}),
     getUnassignedUserList:()=>[{userId:7,userKey:id(2),displayName:'Nombre repetido'}],
-    createSubsessions:vi.fn(async(names:string[])=>{rooms=names.map((name,index)=>({subsessionId:String(index),subsessionName:name,userList:[]}));return rooms;}),
+    // Como el SDK real (`rooms.push`): las salas nuevas se suman a las existentes y no se borran.
+    createSubsessions:vi.fn(async(names:string[])=>{const added=names.map((name,index)=>({subsessionId:String(rooms.length+index),subsessionName:name,userList:[]}));rooms=[...rooms,...added];return added;}),
     assignUserToSubsession:vi.fn(async()=>''),moveUserToSubsession:vi.fn(async()=>''),moveBackToMainSession:vi.fn(async()=>''),
     openSubsessions:vi.fn(async()=>{status=2;return '';}),closeAllSubsessions:vi.fn(async()=>{status=4;return '';}),joinSubsession:vi.fn(async()=>''),leaveSubsession:vi.fn(async()=>''),
   };
@@ -104,8 +105,32 @@ describe('salas académicas y audiovisuales',()=>{
     const {controller,api}=fixture();
     api.openSubsessions.mockResolvedValue({type:'INVALID_OPERATION'} as never);
     controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
-    await expect(controller.sync()).rejects.toThrow('rechazó');
+    await expect(controller.sync()).rejects.toThrow('Abrir salas: INVALID_OPERATION');
     expect(api.assignUserToSubsession).not.toHaveBeenCalled();
+  });
+  it('un nuevo reparto ignora salas cerradas anteriores y no entra en un ciclo de cierre',async()=>{
+    const {controller,api}=fixture();
+    controller.setPlan([{id:id(1),user_ids:[id(2)]}]);await controller.sync();
+    controller.setPlan([]);await controller.sync();
+    expect(api.closeAllSubsessions).toHaveBeenCalledOnce();
+    controller.setPlan([{id:id(3),user_ids:[id(2)]}]);
+    expect(await controller.sync()).toEqual({status:'ready',missing:0});
+    // Solo se crea y abre la sala nueva; la anterior sigue listada por el SDK pero no cuenta.
+    expect(api.createSubsessions).toHaveBeenLastCalledWith([`soflia-room-${id(3)}`],2);
+    expect(api.getSubsessionList()).toHaveLength(2);
+    expect(api.openSubsessions).toHaveBeenLastCalledWith([expect.objectContaining({subsessionName:`soflia-room-${id(3)}`})],expect.anything());
+    // Con las salas abiertas, volver a sincronizar no cierra lo recién abierto.
+    api.getSubsessionList()[1].userList.push({userId:7,userKey:id(2),isInSubsession:false});
+    expect(await controller.sync()).toEqual({status:'ready',missing:0});
+    expect(api.closeAllSubsessions).toHaveBeenCalledOnce();
+    expect(api.createSubsessions).toHaveBeenCalledTimes(2);
+  });
+  it('informa un límite de salas alcanzado en lugar de fallar en el proveedor',async()=>{
+    const {controller,api}=fixture();
+    for(let index=0;index<50;index++)api.getSubsessionList().push({subsessionId:`viejo-${index}`,subsessionName:`soflia-room-${id(100+index)}`,userList:[]});
+    controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
+    await expect(controller.sync()).rejects.toThrow('máximo de salas');
+    expect(api.createSubsessions).not.toHaveBeenCalled();
   });
   it('cierra y vuelve a preparar solo las salas administradas por Soflia',async()=>{
     const {controller,api}=fixture();

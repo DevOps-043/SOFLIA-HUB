@@ -2,80 +2,141 @@ import type ZoomVideo from '@zoom/videosdk';
 import { studioRoomPlanSchema,type StudioRoomPlan,type StudioRoomsStatus } from '../../src/shared/studio-call';
 
 type Client=Pick<ReturnType<typeof ZoomVideo.createClient>,'getSubsessionClient'|'getCurrentUserInfo'|'getAllUser'>;
+type RoomUser={userId:number;userKey?:string;isInSubsession?:boolean};
+type Room={subsessionId:string;subsessionName:string;userList:RoomUser[]};
+
+/** Estados de SubsessionStatus del SDK (enum de @zoom/videosdk). */
+const NOT_STARTED=1,IN_PROGRESS=2,CLOSING=3;
+/** Ninguna llamada del SDK puede bloquear la cola de acciones del iframe. */
+export const ROOM_SDK_TIMEOUT_MS=12000;
+/** Límite del SDK para salas creadas en una misma llamada (sin plan de salas grandes). */
+export const MAX_ROOMS=50;
+
 const roomName=(id:string)=>`soflia-room-${id}`;
-async function checked(result:unknown){const value=await result;if(value instanceof Error||value&&typeof value==='object'&&'type' in value)throw new Error('La llamada rechazó el cambio de salas.');}
+
+/** Error con un motivo corto y seguro para mostrar y diagnosticar (sin datos personales). */
+export class RoomSyncError extends Error{
+  constructor(public readonly detail:string){super(detail);}
+}
+
+function failureReason(value:unknown):string|undefined{
+  if(value instanceof Error)return value.message||'error';
+  if(value&&typeof value==='object'&&'type' in value){
+    const {type,reason}=value as {type?:unknown;reason?:unknown};
+    return [type,reason].filter(part=>typeof part==='string'&&part).join(': ')||'error';
+  }
+  return undefined;
+}
+
+/** Ejecuta una operación del SDK con timeout y convierte cualquier rechazo en RoomSyncError. */
+async function sdk<T>(label:string,operation:()=>Promise<T>|T,timeoutMs=ROOM_SDK_TIMEOUT_MS):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const timeout=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new RoomSyncError(`${label}: sin respuesta de la llamada`)),timeoutMs);});
+  try{
+    const value=await Promise.race([Promise.resolve().then(operation),timeout]);
+    const reason=failureReason(value);
+    if(reason)throw new RoomSyncError(`${label}: ${reason}`);
+    return value;
+  }catch(error){
+    if(error instanceof RoomSyncError)throw error;
+    throw new RoomSyncError(`${label}: ${failureReason(error)??'error'}`);
+  }finally{clearTimeout(timer);}
+}
+
+/** El SDK no actualiza `getSubsessionList()` en el mismo tick que `createSubsessions`. */
+function normalize(rooms:ReadonlyArray<{subsessionId:string;subsessionName:string;userList?:ReadonlyArray<RoomUser>}>):Room[]{
+  return rooms.map(room=>({subsessionId:room.subsessionId,subsessionName:room.subsessionName,userList:[...(room.userList??[])]}));
+}
 
 /** Correlación por user_key firmado; nunca por displayName ni un ID del renderer. */
 export function academicRooms(client:Client){
   let plan:StudioRoomPlan=[];
+  /** Última lista conocida: la respuesta de `createSubsessions` o la lista vigente del SDK. */
+  let known:Room[]=[];
+  const current=()=>{
+    const listed=normalize(client.getSubsessionClient().getSubsessionList());
+    if(listed.length)known=listed;
+    return listed.length?listed:known;
+  };
+  const isHost=()=>!!client.getCurrentUserInfo()?.isHost;
+
+  async function sync():Promise<StudioRoomsStatus>{
+    const api=client.getSubsessionClient();
+    if(!isHost()||!api.isSubsessionEnabled())return {status:'unavailable',missing:plan.flatMap(room=>room.user_ids).length};
+    let listed=current();
+    if(listed.some(room=>!room.subsessionName.startsWith('soflia-room-')))throw new RoomSyncError('La llamada contiene salas administradas fuera del aula.');
+    const names=plan.map(room=>roomName(room.id));
+    // El SDK acumula salas (`rooms.push`) y no permite borrarlas: las de repartos anteriores
+    // se conservan cerradas. Solo cuentan las del plan vigente; las demás se ignoran.
+    const planned=()=>listed.filter(room=>names.includes(room.subsessionName));
+    const absent=()=>names.filter(name=>!listed.some(room=>room.subsessionName===name));
+    const status=api.getSubsessionStatus();
+    if(status===CLOSING)return {status:'waiting',missing:0};
+    if(status===IN_PROGRESS&&(!plan.length||absent().length)){
+      // No se pueden añadir salas abiertas: se cierran y `subsession-state-change` vuelve a sincronizar.
+      await sdk('Cerrar salas',()=>api.closeAllSubsessions());
+      return {status:'waiting',missing:0};
+    }
+    if(!plan.length)return {status:'ready',missing:0};
+    if(status!==IN_PROGRESS&&absent().length){
+      const missingNames=absent();
+      if(listed.length+missingNames.length>MAX_ROOMS)throw new RoomSyncError('La llamada alcanzó el máximo de salas. Sal y vuelve a conectar la sesión para reiniciarlas.');
+      const created=await sdk('Crear salas',()=>api.createSubsessions(missingNames,2));
+      if(!Array.isArray(created)||created.length!==missingNames.length)throw new RoomSyncError('Crear salas: la llamada no devolvió todas las salas.');
+      listed=known=[...listed,...normalize(created)];
+    }
+    const rooms=planned();
+    if(rooms.length!==names.length)throw new RoomSyncError('Falta una sala audiovisual autorizada.');
+    // Las listas de salas y no asignados usan IDs de la sesión principal.
+    const roster:RoomUser[]=[...api.getUnassignedUserList(),...listed.flatMap(room=>room.userList)];
+    if(!api.getCurrentSubsession()?.subsessionId)roster.push(...client.getAllUser());
+    const targets=new Map(plan.flatMap(room=>room.user_ids.map(id=>[id,roomName(room.id)] as const)));
+    const removed=rooms.flatMap(room=>room.userList).filter(user=>user.userKey&&!targets.has(user.userKey));
+    if(status===IN_PROGRESS){
+      for(const user of removed)if(user.isInSubsession)await sdk('Regresar a la sala principal',()=>api.moveBackToMainSession(user.userId));
+    }
+    let missing=0;
+    // Antes de abrir, la asignación se construye desde cero: quien salió del plan no se incluye.
+    const opening=rooms.map(room=>({subsessionId:room.subsessionId,subsessionName:room.subsessionName,userList:[] as RoomUser[]}));
+    for(const [academicId,name] of targets){
+      const users=roster.filter(user=>user.userKey===academicId);
+      const unique=[...new Map(users.map(user=>[user.userId,user])).values()];
+      if(!unique.length){missing++;continue;}
+      const destination=rooms.find(room=>room.subsessionName===name)!;
+      for(const user of unique){
+        if(status!==IN_PROGRESS){
+          opening.find(room=>room.subsessionId===destination.subsessionId)!.userList.push({userId:user.userId,userKey:user.userKey,isInSubsession:false});
+          continue;
+        }
+        const old=listed.find(room=>room.userList.some(item=>item.userId===user.userId));
+        if(old?.subsessionId===destination.subsessionId)continue;
+        if(old){
+          const wasInside=old.userList.some(item=>item.userId===user.userId&&item.isInSubsession);
+          await sdk('Mover a la sala',()=>api.moveUserToSubsession(user.userId,destination.subsessionId));
+          // Conserva la nueva asignación y devuelve al principal a quien estaba dentro.
+          if(wasInside)await sdk('Regresar a la sala principal',()=>api.moveBackToMainSession(user.userId));
+        }else await sdk('Asignar a la sala',()=>api.assignUserToSubsession(user.userId,destination.subsessionId));
+      }
+    }
+    if(status!==IN_PROGRESS)await sdk('Abrir salas',()=>api.openSubsessions(opening as never,{isAutoJoinSubsession:false,isAutoMoveBackToMainSession:true,isBackToMainSessionEnabled:true,isSubsessionSelectionEnabled:false,waitSeconds:0}));
+    if(status===IN_PROGRESS&&removed.length)return {status:'unavailable',missing:removed.length,reason:'assignment_revocation'};
+    return {status:missing?'waiting':'ready',missing};
+  }
+
   return {
     setPlan(input:unknown){plan=studioRoomPlanSchema.parse(input,{jitless:true});},
-    async sync():Promise<StudioRoomsStatus>{
-      const api=client.getSubsessionClient();
-      if(!client.getCurrentUserInfo()?.isHost||!api.isSubsessionEnabled())return {status:'unavailable',missing:plan.flatMap(room=>room.user_ids).length};
-      let existing:Array<{subsessionId:string;subsessionName:string;userList:Array<{userId:number;userKey?:string;isInSubsession?:boolean}>}>=api.getSubsessionList();
-      if(existing.some(room=>!room.subsessionName.startsWith('soflia-room-')))throw new Error('La llamada contiene salas administradas fuera del aula.');
-      const names=plan.map(room=>roomName(room.id));
-      const same=existing.length===names.length&&existing.every(room=>names.includes(room.subsessionName));
-      const status=api.getSubsessionStatus();
-      if(status===3)return {status:'waiting',missing:0};
-      if(!same&&status===2){
-        await checked(api.closeAllSubsessions());
-        return {status:'waiting',missing:0};
-      }
-      if(!plan.length)return {status:'ready',missing:0};
-      if(!same){
-        const created=await api.createSubsessions(names,2);
-        if(!Array.isArray(created))throw new Error('No se pudieron crear las salas audiovisuales.');
-        existing=created;
-      }
-      // Las listas de salas y no asignados usan IDs de la sesión principal.
-      const roster=[...api.getUnassignedUserList(),...api.getSubsessionList().flatMap(room=>room.userList)];
-      if(!api.getCurrentSubsession()?.subsessionId)roster.push(...client.getAllUser());
-      const targets=new Map(plan.flatMap(room=>room.user_ids.map(id=>[id,roomName(room.id)] as const)));
-      const removed=existing.flatMap(room=>room.userList).filter(user=>user.userKey&&!targets.has(user.userKey));
-      if(status===2){
-        for(const user of removed)if(user.isInSubsession)await checked(api.moveBackToMainSession(user.userId));
-      }else if(removed.length){
-        const reset=await api.createSubsessions(names,2);
-        if(!Array.isArray(reset))throw new Error('No se pudieron actualizar los permisos de las salas.');
-        existing=reset;
-      }
-      let missing=0;
-      const opening=api.getSubsessionList().map(room=>({...room,userList:room.userList.filter(()=>false)}));
-      for(const [academicId,name] of targets){
-        const users=roster.filter(user=>'userKey' in user&&user.userKey===academicId);
-        const unique=[...new Map(users.map(user=>[user.userId,user])).values()];
-        if(!unique.length){missing++;continue;}
-        const destination=existing.find(room=>room.subsessionName===name);
-        if(!destination)throw new Error('Falta una sala audiovisual autorizada.');
-        for(const user of unique){
-          if(status!==2){
-            const prepared=opening.find(room=>room.subsessionId===destination.subsessionId);
-            if(!prepared)throw new Error('La sala audiovisual todavía no aparece en la preparación. Reintenta.');
-            prepared.userList.push({...user,isInSubsession:false});
-            continue;
-          }
-          const old=existing.find(room=>room.userList.some(item=>item.userId===user.userId));
-          if(old?.subsessionId===destination.subsessionId)continue;
-          if(old){
-            const wasInside=old.userList.some(item=>item.userId===user.userId&&item.isInSubsession);
-            await checked(api.moveUserToSubsession(user.userId,destination.subsessionId));
-            // Conserva la nueva asignación y devuelve al principal a quien estaba dentro.
-            if(status===2&&wasInside)await checked(api.moveBackToMainSession(user.userId));
-          }else await checked(api.assignUserToSubsession(user.userId,destination.subsessionId));
-        }
-      }
-      if(status!==2)await checked(api.openSubsessions(opening,{isAutoJoinSubsession:false,isAutoMoveBackToMainSession:true,isBackToMainSessionEnabled:true,isSubsessionSelectionEnabled:false,waitSeconds:0}));
-      if(status===2&&removed.length)return {status:'unavailable',missing:removed.length,reason:'assignment_revocation'};
-      return {status:missing?'waiting':'ready',missing};
-    },
+    sync,
     async visit(id:string|null){
       const api=client.getSubsessionClient();
-      if(!id){await checked(api.leaveSubsession());return;}
-      const room=api.getSubsessionList().find(item=>item.subsessionName===roomName(id));
-      if(!room)throw new Error('Tu sala audiovisual todavía no está preparada.');
-      await checked(api.joinSubsession(room.subsessionId));
+      if(!id){await sdk('Volver al grupo',()=>api.leaveSubsession());return;}
+      // Si el anfitrión llega antes de que las salas se abrieran, las prepara en ese momento.
+      if(isHost()&&api.getSubsessionStatus()!==IN_PROGRESS&&plan.some(room=>room.id===id)){
+        await sync();
+        if(api.getSubsessionStatus()===NOT_STARTED)throw new RoomSyncError('Las salas todavía se están abriendo. Reintenta en unos segundos.');
+      }
+      const room=current().find(item=>item.subsessionName===roomName(id));
+      if(!room)throw new RoomSyncError('Tu sala audiovisual todavía no está preparada.');
+      await sdk('Entrar a la sala',()=>api.joinSubsession(room.subsessionId));
     },
   };
 }

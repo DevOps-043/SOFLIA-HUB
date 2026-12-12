@@ -169,6 +169,25 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     expect(document.getElementById('meeting')).not.toHaveClass('has-local-share');
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'sharing', detail: false }), origin);
   });
+  it('informa con su motivo un fallo al preparar salas y una visita rechazada, sin bloquear la llamada', async () => {
+    const room = '00000000-0000-4000-8000-000000000301', request = '00000000-0000-4000-8000-000000000302';
+    sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 1, muted: true, bVideoOn: false, isHost: true });
+    sdk.client.getSubsessionClient.mockReturnValue({
+      getCurrentSubsession: () => ({ subsessionId: '', subsessionName: '', userStatus: 'main session' }),
+      isSubsessionEnabled: () => true, getSubsessionList: () => [], getSubsessionStatus: () => 1, getUnassignedUserList: () => [],
+      createSubsessions: vi.fn().mockResolvedValue({ type: 'INVALID_PARAMETERS', reason: 'exceed maximum size' }),
+    });
+    const post = vi.spyOn(window, 'postMessage');
+    launch(); await flush();
+    command('sync-rooms', [{ id: room, user_ids: [] }]); await flush();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'rooms-status', detail: { status: 'error', missing: 0, detail: 'Crear salas: INVALID_PARAMETERS: exceed maximum size' } }), origin);
+    command('visit-room', { room_id: room, request_id: request }); await flush();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'room-error', detail: { request_id: request, detail: expect.stringContaining('Crear salas') } }), origin);
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'action-error' }), origin);
+    // La cola sigue libre para otras acciones de medios.
+    command('toggle-camera'); await flush();
+    expect(sdk.stream.startVideo).toHaveBeenCalledOnce();
+  });
   it('retira la vista activa cuando el proveedor rechaza la transmisión', async () => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
     vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue({ getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream);

@@ -177,6 +177,18 @@ regreso automático al principal para quien estaba dentro. El estado de audio y
 video continúa separado de la confirmación académica. Referencia: [subsesiones
 Video SDK](https://developers.zoom.us/docs/video-sdk/web/subsessions/).
 
+Video SDK 2.6.0 acumula salas: `createRooms` hace `rooms.push` y no expone cómo
+borrarlas. Las de repartos anteriores quedan listadas aunque estén cerradas.
+La sincronización solo cuenta las salas del plan vigente. Crea únicamente las
+que faltan y abre solo esas. Cierra y recrea las salas abiertas solo si falta
+alguna del plan. Antes, comparar la lista completa cerraba las salas recién
+abiertas y dejaba el panel en «Preparando salas…». Cada llamada del SDK de salas
+tiene 12 s de límite: `openSubsessions` espera la confirmación del servidor sin
+plazo propio y bloqueaba la cola de acciones. Un fallo llega al panel como estado
+`error` con el motivo del proveedor y un botón Reintentar. Una visita rechazada
+responde de inmediato con `room-error` y su motivo. Si la llamada alcanza 50
+salas, se pide reconectar la sesión.
+
 Retirar una asignación académica no acredita que Zoom haya retirado su invitación:
 la API de regreso puede conservarla. El bridge anuncia `unavailable` con motivo
 `assignment_revocation` y el panel exige cerrar y reabrir salas para completar esa

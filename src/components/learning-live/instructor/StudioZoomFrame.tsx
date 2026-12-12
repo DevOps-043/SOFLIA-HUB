@@ -9,13 +9,14 @@ import { studioShareStatsSchema, type StudioShareStats, type StudioVideoQuality 
 import { studioFrameUrl } from './studio-frame-url';
 
 export type StudioZoomHandle = { command: (type: StudioCallCommand, detail?: unknown) => void; visitRoom:(id:string|null)=>Promise<boolean>;setProgramAudio:(stream:MediaStream|null)=>Promise<boolean> };
-export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, quality = 'compatible', participant = false }, handle) {
+export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; onRoomError?: (detail: string) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, onRoomError, quality = 'compatible', participant = false }, handle) {
   const frame = useRef<HTMLIFrameElement>(null);
   const connected = useRef(false);
   const [nonce] = useState(() => crypto.randomUUID());
   const callbacks = useRef({ onStatus, onMedia, onShare, onControls, onCaption, onDevices, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats }); callbacks.current = { onStatus, onMedia, onShare, onControls, onCaption, onDevices, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats };
   const roomRequests=useRef(new Map<string,{resolve:(ok:boolean)=>void;timer:number}>());
   const roomsCallback=useRef(onRooms);roomsCallback.current=onRooms;
+  const roomErrorCallback=useRef(onRoomError);roomErrorCallback.current=onRoomError;
   const credentials = useRef(join);
   const targetOrigin = window.learningLive?.sdkFrameUrl ? 'soflia-zoom://meeting' : location.protocol === 'file:' ? '*' : location.origin;
   const url = window.learningLive?.sdkFrameUrl ? `${studioFrameUrl(window.learningLive.sdkFrameUrl, quality)}#${nonce}` : import.meta.env.DEV ? `/packages/zoom-runtime/index.html#${nonce}` : `./zoom-runtime/index.html#${nonce}`;
@@ -39,6 +40,10 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
       if (message.type === 'ready') { ready = true; window.clearTimeout(timeout); frame.current?.contentWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'join', detail: credentials.current, presentation: participant ? 'participant' : 'instructor' }, targetOrigin); }
       else if(message.type==='program-audio-answer'&&typeof message.detail?.id==='string')audioSender.current?.accept(message.detail.id,message.detail.answer);
       else if(message.type==='rooms-status'){const result=studioRoomsStatusSchema.safeParse(message.detail);if(result.success)roomsCallback.current?.(result.data);}
+      else if(message.type==='room-error'&&typeof message.detail?.request_id==='string'){
+        const request=roomRequests.current.get(message.detail.request_id);
+        if(request){window.clearTimeout(request.timer);roomRequests.current.delete(message.detail.request_id);roomErrorCallback.current?.(typeof message.detail.detail==='string'?message.detail.detail.slice(0,240):'');request.resolve(false);}
+      }
       else if(message.type==='room-joined'&&typeof message.detail?.request_id==='string'){
         const request=roomRequests.current.get(message.detail.request_id);
         if(request){window.clearTimeout(request.timer);roomRequests.current.delete(message.detail.request_id);request.resolve(true);}

@@ -11,8 +11,9 @@ export function availableRoomMembers(snapshot: StudioSnapshot) {
   return snapshot.state.members.filter(member => !member.instructor && snapshot.state.moderation.restrictions[member.user_id] !== 'blocked' && time - Date.parse(member.seen_at) < 90000);
 }
 
-export function roomConnectionLabel(connected: boolean, status?: 'ready' | 'waiting' | 'unavailable', missing = 0, reason?: 'assignment_revocation') {
+export function roomConnectionLabel(connected: boolean, status?: 'ready' | 'waiting' | 'unavailable' | 'error', missing = 0, reason?: 'assignment_revocation', detail?: string) {
   if (!connected) return 'Conecta la sesión para usar el audio y video de las salas.';
+  if (status === 'error') return `No se pudieron preparar las salas de audio y video${detail ? `: ${detail}` : '.'}`;
   if (reason === 'assignment_revocation') return 'La asignación académica se retiró. Cierra y vuelve a abrir las salas para retirar también la asignación de audio y video.';
   if (status === 'ready') return 'Audio y video de las salas preparados';
   if (status === 'unavailable') return 'Gestiona las salas de audio y video desde los controles de la llamada.';

@@ -3,7 +3,7 @@ import { videoJoinSchema } from '../../src/shared/live-studio.contract';
 import { studioCallViewSchema } from '../../src/shared/studio-call';
 import { manageZoomSharing } from './share-lifecycle';
 import { callDevices } from './call-devices';
-import { academicRooms } from './academic-rooms';
+import { academicRooms, RoomSyncError } from './academic-rooms';
 import { receiveProgramAudio } from './program-audio';
 import { peopleInVideoRoom, roomVideoContext, roomVideoPage } from './room-video-context';
 import { callSignals } from './call-signals';
@@ -63,6 +63,12 @@ export function start(initial: MessageEvent) {
     emit(connect ? 'error' : 'action-error');
   }
   async function checked(result: unknown) { const value = await result; if (value && typeof value === 'object' && ('type' in value || value instanceof Error)) throw new Error('Video SDK rechazó la acción.'); }
+  const roomFailure = (error: unknown) => (error instanceof RoomSyncError ? error.detail : 'La llamada no confirmó el cambio de sala.').slice(0, 240);
+  /** Un fallo de salas se informa como estado con motivo; no como error genérico de medios. */
+  async function syncRooms() {
+    try { return await rooms.sync(); }
+    catch (error) { return { status: 'error' as const, missing: 0, detail: roomFailure(error) }; }
+  }
   function action(task: () => Promise<void>) {
     operations = operations.then(async () => { if (joined && !disposed) { await task(); media(); } }).catch(() => failure());
   }
@@ -287,11 +293,14 @@ export function start(initial: MessageEvent) {
       if (detail) await checked(transcription.startLiveTranscription());
       captionsEnabled = detail; controls();
     });
-    else if(type==='sync-rooms')action(async()=>{rooms.setPlan(detail);roomPlanReceived=true;emit('rooms-status',await rooms.sync());});
+    else if(type==='sync-rooms')action(async()=>{rooms.setPlan(detail);roomPlanReceived=true;emit('rooms-status',await syncRooms());});
     else if(type==='visit-room')action(async()=>{
       const room=detail?.room_id,request=detail?.request_id;
       if(typeof request!=='string'||!/^[-a-f0-9]{36}$/.test(request)||room!==null&&(typeof room!=='string'||!/^[-a-f0-9]{36}$/.test(room)))throw new Error('Sala inválida.');
-      await rooms.visit(room);render();emit('room-joined',{room_id:room,request_id:request});
+      // Una visita fallida responde de inmediato con su motivo; no deja esperar al panel.
+      try{await rooms.visit(room);}
+      catch(error){emit('room-error',{request_id:request,detail:roomFailure(error)});return;}
+      render();emit('room-joined',{room_id:room,request_id:request});
     });
   }
   window.addEventListener('message', receive);
@@ -314,7 +323,7 @@ export function start(initial: MessageEvent) {
     client.on(name, () => render());
   }
   for(const name of ['user-added','main-session-user-updated','subsession-state-change'] as const)client.on(name,()=>{
-    if(roomPlanReceived&&!disposed&&joined)action(async()=>{emit('rooms-status',await rooms.sync());});
+    if(roomPlanReceived&&!disposed&&joined)action(async()=>{emit('rooms-status',await syncRooms());});
   });
   client.on('device-change',()=>{if(joined&&!disposed)reportDevices();});
   client.on('auto-play-audio-failed', () => {
