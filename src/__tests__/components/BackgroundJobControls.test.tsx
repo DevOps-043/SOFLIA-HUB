@@ -7,7 +7,7 @@ afterEach(() => vi.restoreAllMocks());
 it('pausa y abre entregables por identificador, sin exponer rutas arbitrarias', async () => {
   const control = vi.spyOn(backgroundTeamsService, 'control').mockResolvedValue();
   const open = vi.fn();
-  render(<ArtifactViewerContext.Provider value={{ files: [], selected: null, error: '', open, select: vi.fn(), pick: vi.fn(), close: vi.fn() }}><BackgroundJobControls execution={{ id: 'trabajo', status: 'running', title: 'Encargo', conversationId: 'chat', summary: '', error: null, tokens: 50,
+  render(<ArtifactViewerContext.Provider value={{ files: [], localFiles: [], drafts: new Map(), pdfDrafts: new Map(), selected: null, error: '', open, select: vi.fn(), pick: vi.fn(), close: vi.fn(), setDraft: vi.fn(), saveEdit: vi.fn(), setPdfDraft: vi.fn(), savePdfEdit: vi.fn() }}><BackgroundJobControls execution={{ id: 'trabajo', status: 'running', title: 'Encargo', conversationId: 'chat', summary: '', error: null, tokens: 50,
     artifacts: [{ id: 'archivo', role: 'uno', name: 'aporte.md', format: 'md', bytes: 10, hash: 'hash', inputHash: 'entrada', verified: true }] }} /></ArtifactViewerContext.Provider>);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pausar trabajo' })); });
   expect(control).toHaveBeenCalledWith('trabajo', 'pause');

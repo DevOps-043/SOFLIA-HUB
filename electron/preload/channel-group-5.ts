@@ -9,6 +9,8 @@ export const CHANNEL_GROUP_5 = [
   'artifact-viewer:pick',
   'artifact-viewer:open-external',
   'artifact-viewer:save-copy',
+  'artifact-viewer:edit-source',
+  'artifact-viewer:save-edited-copy',
   'background-teams:context',
   'background-teams:release',
   'background-teams:state',

@@ -313,7 +313,7 @@ export function AppContent() {
         /></Suspense>
       </div>
       {/* En el navegador el panel flota dentro de su layout para reservar espacio a la vista nativa. */}
-      {!browserWorkspaceVisible && !liveRoomVisible && <AgentActivityPanel className="absolute right-3 top-3 z-40 max-w-[calc(100%-24px)]" />}
+      {!browserWorkspaceVisible && !liveRoomVisible && <AgentActivityPanel className="absolute bottom-3 right-3 top-3 z-40 max-w-[calc(100%-24px)]" />}
       </div>
     </div>
     </ArtifactViewerProvider></AgentActivityProvider>

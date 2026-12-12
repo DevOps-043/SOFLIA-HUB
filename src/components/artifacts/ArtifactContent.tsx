@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { ArtifactPreview, ViewerSheet } from '../../shared/artifact-viewer';
 import { MarkdownRenderer } from '../chat/MarkdownRenderer';
+import type { PdfEditSession } from './usePdfEditing';
 import { cleanTeamText } from '../../shared/background-team-display';
 const PdfPreview = lazy(() => import('./PdfPreview').then(module => ({ default: module.PdfPreview })));
 
-export function ArtifactContent({ preview, source }: { preview: ArtifactPreview; source: boolean }) {
+export function ArtifactContent({ preview, source, compact = false, pdfEdit }: { preview: ArtifactPreview; source: boolean; compact?: boolean; pdfEdit?: PdfEditSession }) {
   const content = preview.content;
-  if (content.kind === 'pdf') return <Suspense fallback={<p role="status">Preparando PDF…</p>}><PdfPreview base64={content.base64} /></Suspense>;
+  if (content.kind === 'pdf') return <Suspense fallback={<p role="status">Preparando PDF…</p>}><PdfPreview key={preview.reference.kind === 'team' ? preview.reference.artifactId : preview.reference.id} base64={content.base64} compact={compact} editing={pdfEdit} /></Suspense>;
   if ('base64' in content) return <BinaryPreview key={preview.name} content={content} name={preview.name} />;
   if (content.kind === 'spreadsheet') return <SheetPreview sheets={content.sheets} truncated={content.truncated} />;
   if (content.kind === 'slides') return <div className="artifact-slide-list">{content.slides.map((slide, index) => <article className="artifact-slide" key={index}><small>Diapositiva {index + 1}</small><h3>{slide.split('\n', 1)[0]}</h3><p>{slide.split('\n').slice(1).join('\n')}</p></article>)}<p className="artifact-preview-note">Vista de contenido. Abre PowerPoint para revisar la composición original.</p></div>;

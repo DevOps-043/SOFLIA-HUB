@@ -333,7 +333,11 @@ reserva espacio junto a la conversación. La carga, los errores recuperables y
 los límites de vista son visibles.
 
 En el navegador integrado, el visor ocupa el área del chat flotante y conserva
-los límites nativos. Word y HTML muestran un indicador hasta cargar su iframe;
+los límites nativos. PDF abre una página completa en un panel estrecho o
+compacto. Texto y Página alternan en el mismo espacio y conservan el ajuste.
+Editar incorpora notas de texto y resaltados sobre la página, un borrador por
+archivo y guardado de la copia a través del selector nativo.
+Word y HTML muestran un indicador hasta cargar su iframe;
 Word usa el origen local de lectura con scripts denegados.
 
 
@@ -342,20 +346,21 @@ Word usa el origen local de lectura con scripts denegados.
 <!-- evidence: src/components/artifacts/useResizablePanel.ts -->
 <!-- evidence: src/components/artifacts/ArtifactFileIcon.tsx -->
 
-El monitor lateral agrupa archivos por encargo, sin tarjetas ni operaciones de
-agentes. SofLIA presenta una síntesis en el chat. Los iconos distinguen Word,
-Markdown, PDF, Excel, PowerPoint, imágenes y código. Las acciones del visor se
-sitúan en la cabecera con etiquetas accesibles; las pestañas mantienen visible
-la selección. No hay pies permanentes de lectura o vista local. El ajuste de
-ancho se comparte entre monitor y visor, admite arrastre y teclado, conserva una
-preferencia visual y se cancela al cerrar durante un arrastre. La vista del
-archivo no se vuelve a solicitar al redimensionar.
+El panel Archivos combina búsqueda por nombre o trabajo, ámbito de conversación
+y filtro por tipo. Presenta archivos locales abiertos en el chat y entregables
+agrupados por encargo. El panel y el visor comparten la superficie flotante y
+los tokens de ambos temas. La cabecera reúne la navegación y las acciones del
+archivo. Una franja secundaria contiene los modos disponibles y las pestañas.
+
+El editor Markdown ofrece formato en la selección y vista previa del borrador.
+A partir de 740 px de ancho útil, la vista previa puede convivir con la escritura.
+En paneles estrechos ambas vistas se alternan. El ajuste de ancho admite arrastre
+y teclado, recuerda la preferencia y conserva la vista cargada al redimensionar.
 
 
 <!-- evidence: src/components/PanelResizeGrip.tsx -->
 
 El sidebar, el monitor de archivos y el visor reutilizan `PanelResizeGrip`.
 Conserva la barra de 4 px y las alturas 32/64/96 px para reposo, hover y arrastre,
-con el brillo original del sidebar. La cabecera del visor tiene iconos de 19 px
-por formato y acciones de 14 px; las pestañas usan iconos de 15 px y una altura
-compacta de 26 px. Se evita mantener tres estilos de indicador divergentes.
+con el brillo original del sidebar. El color y el símbolo identifican el
+formato en la cabecera, las filas y las pestañas.

@@ -30,6 +30,84 @@ async function fixture() {
   return { file, service, authorize, teamFile, change: () => { token++; } };
 }
 const metadata = (extension: string): ViewerFile => ({ reference: { kind: 'local', id: randomUUID() }, name: 'ejemplo.' + extension, bytes: 100, extension });
+describe('Edición de archivos del visor', () => {
+  it('abre el texto completo y crea una copia con nueva referencia conservando origen y codificación', async () => {
+    const { service, file } = await fixture();
+    await fs.writeFile(file, '\uFEFFTexto original\r\nSegunda línea');
+    const selected = await service.selected(file, 1);
+    expect(await service.editSource(selected.reference)).toBe('Texto original\r\nSegunda línea');
+    const target = path.join(path.dirname(file), 'copia.md');
+    const copy = await service.saveEditedCopy({ reference: selected.reference, text: 'Edición 📝\nSegunda línea' }, async () => target);
+    expect(copy).toMatchObject({ reference: { kind: 'local' }, name: 'copia.md' });
+    expect(copy?.reference).not.toEqual(selected.reference);
+    expect(await fs.readFile(target, 'utf8')).toBe('\uFEFFEdición 📝\r\nSegunda línea');
+    expect(await fs.readFile(file, 'utf8')).toContain('Texto original');
+    expect((await service.preview(copy!.reference)).content).toMatchObject({ kind: 'markdown', text: expect.stringContaining('Edición') });
+  });
+  it('publica una revisión PDF incremental y preserva el original y las copias en colisión', async () => {
+    const { service, file } = await fixture();
+    const source = path.join(path.dirname(file), 'original.pdf');
+    const destination = path.join(path.dirname(file), 'original-editado.pdf');
+    const original = Buffer.from('%PDF-1.4\n%%EOF\n');
+    const update = Buffer.concat([original, Buffer.from(`xref\n0 1\n0000000000 65535 f \nstartxref\n${original.length}\n%%EOF\n`)]);
+    await fs.writeFile(source, original);
+    const { reference } = await service.selected(source, 1);
+    const choose = vi.fn(async () => destination);
+    const invalid = Buffer.from(update);
+    invalid[5] = 0x32;
+    await expect(service.saveEditedCopy({ reference, pdf: invalid }, choose)).rejects.toThrow('revisión válida');
+    expect(choose).not.toHaveBeenCalled();
+    const copy = await service.saveEditedCopy({ reference, pdf: update }, choose);
+    expect(copy).toMatchObject({ extension: 'pdf', name: 'original-editado.pdf' });
+    expect(await fs.readFile(source)).toEqual(original);
+    expect(await fs.readFile(destination)).toEqual(update);
+    await expect(service.saveEditedCopy({ reference, pdf: update }, choose)).rejects.toThrow('Ya existe');
+  });
+
+  it('conserva el borrador ante cancelación y publica solo una copia si dos guardados coinciden', async () => {
+    const { service, file } = await fixture();
+    const { reference } = await service.selected(file, 1);
+    const edit = { reference, text: '# Texto nuevo' };
+    expect(await service.saveEditedCopy(edit, async () => null)).toBeNull();
+    const target = path.join(path.dirname(file), 'copia.md');
+    const attempts = await Promise.allSettled([service.saveEditedCopy(edit, async () => target), service.saveEditedCopy(edit, async () => target)]);
+    expect(attempts.filter(item => item.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts).toContainEqual({ status: 'rejected', reason: expect.objectContaining({ message: expect.stringContaining('Ya existe') }) });
+    expect(await fs.readFile(target, 'utf8')).toBe(edit.text);
+    expect(await fs.readdir(path.dirname(file))).toEqual(['copia.md', 'propuesta.md']);
+  });
+  it('rechaza cambios de contexto y del archivo mientras se elige el destino', async () => {
+    const test = await fixture();
+    const target = path.join(path.dirname(test.file), 'copia.md');
+    const { reference } = await test.service.selected(test.file, 1);
+    await expect(test.service.saveEditedCopy({ reference, text: 'Cambio' }, async () => {
+      await fs.writeFile(test.file, 'Otro origen');
+      return target;
+    })).rejects.toThrow('El archivo cambió');
+    const next = await test.service.selected(test.file, 1);
+    await expect(test.service.saveEditedCopy({ reference: next.reference, text: 'Cambio' }, async () => {
+      test.change();
+      return target;
+    })).rejects.toThrow();
+    await expect(fs.stat(target)).rejects.toHaveProperty('code', 'ENOENT');
+  });
+  it('rechaza modo lectura, UTF-8 inválido, truncamiento y extensión distinta', async () => {
+    const { service, file } = await fixture();
+    const folder = path.dirname(file);
+    const pdf = path.join(folder, 'lectura.pdf');
+    const large = path.join(folder, 'largo.txt');
+    const malformed = path.join(folder, 'ilegible.txt');
+    await fs.writeFile(pdf, '%PDF-1.7');
+    await fs.writeFile(large, 'a'.repeat(200_001));
+    await fs.writeFile(malformed, Buffer.from([0x80]));
+    await expect(service.editSource((await service.selected(pdf, 1)).reference)).rejects.toThrow('modo lectura');
+    await expect(service.editSource((await service.selected(large, 1)).reference)).rejects.toThrow('límite');
+    await expect(service.editSource((await service.selected(malformed, 1)).reference)).rejects.toThrow('UTF-8 válido');
+    const { reference } = await service.selected(file, 1);
+    await expect(service.saveEditedCopy({ reference, text: 'Cambio' }, async () => path.join(folder, 'otro.txt'))).rejects.toThrow('Conserva la extensión');
+  });
+});
+
 describe('Visor local de entregables', () => {
   it('lee archivos del equipo con hash y referencias cerradas', async () => {
     const test = await fixture(); const reference = { kind: 'team' as const, jobId: randomUUID(), artifactId: randomUUID() };

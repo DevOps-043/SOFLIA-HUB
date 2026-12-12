@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dialog, ipcMain, shell, type BrowserWindow } from 'electron';
 import { z } from 'zod';
-import { VIEWER_EXTENSIONS, type ArtifactReference } from '../../src/shared/artifact-viewer';
+import { VIEWER_EXTENSIONS, VIEWER_LIMITS, type ArtifactReference } from '../../src/shared/artifact-viewer';
 import type { ArtifactViewerService } from './service';
 import { bindArtifactNavigation } from './navigation';
 
@@ -27,7 +27,7 @@ export function registerArtifactViewerHandlers(service: ArtifactViewerService, g
         await service.guard(token);
         return { success: true, data };
       } catch (error) {
-        const message = error instanceof Error && /^(Archivo no disponible|Este formato|El archivo cambió|Selecciona el archivo|La sesión|Espera a que|No hay una aplicación|Abre la aplicación|Ya existe)/.test(error.message) ? error.message : 'No pude abrir el archivo. Comprueba que esté disponible y vuelve a intentarlo.';
+        const message = error instanceof Error && /^(Archivo no disponible|Este formato|El archivo cambió|Selecciona el archivo|La sesión|Espera a que|No hay una aplicación|Abre la aplicación|Ya existe|El editor requiere|Elige otra carpeta|El archivo supera|Conserva la extensión|Corrige el JSON|El PDF editado)/.test(error.message) ? error.message : 'No pude abrir el archivo. Comprueba que esté disponible y vuelve a intentarlo.';
         return { success: false, error: message };
       }
     });
@@ -46,6 +46,23 @@ export function registerArtifactViewerHandlers(service: ArtifactViewerService, g
     const copy = await service.externalCopy(source);
     if (await shell.openPath(copy)) throw new Error('No hay una aplicación predeterminada para ese formato. Usa Guardar copia.');
     return null;
+  });
+  register('artifact-viewer:edit-source', artifactReferenceSchema, reference => service.editSource(reference));
+  const editSchema = z.union([
+    z.object({ reference: artifactReferenceSchema, text: z.string().max(VIEWER_LIMITS.textChars) }).strict(),
+    z.object({ reference: artifactReferenceSchema, pdf: z.instanceof(Uint8Array).refine(bytes => bytes.byteLength <= VIEWER_LIMITS.fileBytes) }).strict(),
+  ]);
+  register('artifact-viewer:save-edited-copy', editSchema, async (edit, window) => {
+    return service.saveEditedCopy(edit, async file => {
+      const stem = file.name.slice(0, -(file.extension.length + 1));
+      const result = await dialog.showSaveDialog(window, {
+        title: 'Guardar edición como copia',
+        defaultPath: stem + '-editado.' + file.extension,
+        filters: [{ name: file.extension.toUpperCase(), extensions: [file.extension] }],
+        properties: ['createDirectory'],
+      });
+      return result.canceled ? null : result.filePath ?? null;
+    });
   });
   register('artifact-viewer:save-copy', artifactReferenceSchema, async (reference, window) => {
     const source = await service.resolve(reference);
