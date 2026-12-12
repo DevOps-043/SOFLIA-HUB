@@ -4,13 +4,14 @@ import { studioRoomsStatusSchema,type StudioRoomsStatus } from '../../../shared/
 import {StudioProgramAudioSender} from '../../../services/studio-program-audio';
 import { studioCallControlsSchema, studioCaptionSchema, studioCallDevicesSchema, type StudioCallDevices, type StudioCallCommand, type StudioCallControls, type StudioCaption } from '../../../shared/studio-call';
 import { studioCallVisualSchema, studioRecordingStatusSchema, type StudioCallVisual, type StudioRecordingStatus } from '../../../shared/studio-call';
+import { studioAudioNoticeSchema, studioCallRosterSchema, studioReceivedSignalSchema, type StudioAudioNotice, type StudioCallRoster, type StudioReceivedSignal } from '../../../shared/studio-call';
 
 export type StudioZoomHandle = { command: (type: StudioCallCommand, detail?: unknown) => void; visitRoom:(id:string|null)=>Promise<boolean>;setProgramAudio:(stream:MediaStream|null)=>Promise<boolean> };
-export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, participant = false }, handle) {
+export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, participant = false }, handle) {
   const frame = useRef<HTMLIFrameElement>(null);
   const connected = useRef(false);
   const [nonce] = useState(() => crypto.randomUUID());
-  const callbacks = useRef({ onStatus, onMedia, onShare, onControls, onCaption, onDevices, onVisual, onRecording }); callbacks.current = { onStatus, onMedia, onShare, onControls, onCaption, onDevices, onVisual, onRecording };
+  const callbacks = useRef({ onStatus, onMedia, onShare, onControls, onCaption, onDevices, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError }); callbacks.current = { onStatus, onMedia, onShare, onControls, onCaption, onDevices, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError };
   const roomRequests=useRef(new Map<string,{resolve:(ok:boolean)=>void;timer:number}>());
   const roomsCallback=useRef(onRooms);roomsCallback.current=onRooms;
   const credentials = useRef(join);
@@ -52,6 +53,10 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
       else if (message.type === 'media' && typeof message.detail?.mic === 'boolean' && typeof message.detail?.camera === 'boolean') callbacks.current.onMedia(message.detail);
       else if (message.type === 'recording-error') callbacks.current.onStatus(connected.current,'No se confirmó el inicio de la grabación. Revisa la configuración de la cuenta de Soflia.');
       else if (message.type === 'sharing' && typeof message.detail === 'boolean') callbacks.current.onShare(message.detail);
+      else if (message.type === 'call-signal') { const parsed = studioReceivedSignalSchema.safeParse(message.detail); if (parsed.success) callbacks.current.onSignal?.(parsed.data); }
+      else if (message.type === 'call-roster') { const parsed = studioCallRosterSchema.safeParse(message.detail); if (parsed.success) callbacks.current.onRoster?.(parsed.data); }
+      else if (message.type === 'audio-notice') { const parsed = studioAudioNoticeSchema.safeParse(message.detail); if (parsed.success) callbacks.current.onAudioNotice?.(parsed.data); }
+      else if (message.type === 'signal-error') callbacks.current.onSignalError?.();
     }
     window.addEventListener('message', receive);
     return () => { connected.current=false; audio?.close(); for(const request of pendingRooms.values()){window.clearTimeout(request.timer);request.resolve(false);}pendingRooms.clear(); window.clearTimeout(timeout); window.removeEventListener('message', receive); frameWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'leave' }, targetOrigin); };

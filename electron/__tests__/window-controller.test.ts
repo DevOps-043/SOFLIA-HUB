@@ -65,4 +65,13 @@ describe('createOrFocusMainWindow', () => {
     expect(existing.show).toHaveBeenCalledTimes(1);
     expect(existing.focus).toHaveBeenCalledTimes(1);
   });
+  it('solo concede medios y pantalla completa a la propia ventana de SofLIA', () => {
+    const win = createOrFocusMainWindow(baseInput(false)) as unknown as BrowserWindow & { webContents: { session: { setPermissionRequestHandler: ReturnType<typeof vi.fn> } } };
+    const handler = win.webContents.session.setPermissionRequestHandler.mock.calls[0][0] as (contents: unknown, permission: string, callback: (allowed: boolean) => void) => void;
+    const decide = (contents: unknown, permission: string) => { let allowed: boolean | undefined; handler(contents, permission, (value) => { allowed = value; }); return allowed; };
+    expect(decide(win.webContents, 'fullscreen')).toBe(true);
+    expect(decide(win.webContents, 'media')).toBe(true);
+    expect(decide({ id: -1 }, 'fullscreen')).toBe(false);
+    expect(decide(win.webContents, 'geolocation')).toBe(false);
+  });
 });

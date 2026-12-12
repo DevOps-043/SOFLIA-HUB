@@ -6,6 +6,7 @@ import { callDevices } from './call-devices';
 import { academicRooms } from './academic-rooms';
 import { receiveProgramAudio } from './program-audio';
 import { peopleInVideoRoom, roomVideoContext, roomVideoPage } from './room-video-context';
+import { callSignals } from './call-signals';
 
 export function videoAssetSource(pageUrl: string): string {
   const url = new URL(pageUrl);
@@ -25,6 +26,7 @@ export function start(initial: MessageEvent) {
   const emit = (type: string, detail?: unknown) => parent.postMessage({ source: 'soflia-zoom', nonce, type, detail }, origin === 'null' ? '*' : origin);
   let joined = false, disposed = false, audio = false, camera = false, shared = false, remoteShare = 0;
   const participant = initial.data.presentation === 'participant';
+  const signals = callSignals(client, emit, checked, participant ? 'participant' : 'instructor');
   let speakerOnly = false;
   let autoplayBlocked = false;
   let captionsEnabled = false;
@@ -48,13 +50,22 @@ export function start(initial: MessageEvent) {
   preview.muted = true; preview.autoplay = true; preview.playsInline = true;
   preview.setAttribute('aria-label', 'Vista en vivo de la pantalla compartida');
   let sdkPreview: HTMLVideoElement | HTMLCanvasElement;
-  root.append(share, preview, grid);
+  const monitorNotice = document.createElement('p');
+  monitorNotice.className = 'share-monitor-notice'; monitorNotice.hidden = true; monitorNotice.setAttribute('role', 'status');
+  monitorNotice.textContent = 'Compartiendo tu pantalla completa. La vista previa se pausa para no repetir la imagen ni retrasar la transmisión.';
+  root.append(share, preview, monitorNotice, grid);
   const sharing = manageZoomSharing(navigator.mediaDevices, (active, capture) => {
     shared = active;
     root.classList.toggle('has-local-share', active);
-    preview.hidden = !active;
-    preview.srcObject = capture ?? null;
-    if (active) void preview.play().catch(() => { /* El video silenciado también intenta reproducirse por autoplay. */ });
+    // Ver la pantalla completa dentro de sí misma crea un espejo infinito: cada cuadro
+    // cambia por completo y el codificador acumula retraso. Ventanas y pestañas sí se previsualizan.
+    let surface: string | undefined;
+    try { surface = (capture?.getVideoTracks()[0]?.getSettings?.() as { displaySurface?: string } | undefined)?.displaySurface; } catch { surface = undefined; }
+    const mirror = active && surface === 'monitor';
+    monitorNotice.hidden = !mirror;
+    preview.hidden = !active || mirror;
+    preview.srcObject = active && !mirror ? capture ?? null : null;
+    if (active && !mirror) void preview.play().catch(() => { /* El video silenciado también intenta reproducirse por autoplay. */ });
     else preview.pause();
     emit('sharing', active);
   }, programAudio.ready);
@@ -80,7 +91,7 @@ export function start(initial: MessageEvent) {
   }
   async function toggleMicrophone() {
     if (audio) {
-      if (client.getCurrentUserInfo()?.muted) await checked(stream.unmuteAudio());
+      if (client.getCurrentUserInfo()?.muted) { if (signals.unmuteBlocked()) return; await checked(stream.unmuteAudio()); }
       else await checked(stream.muteAudio());
       return;
     }
@@ -182,12 +193,14 @@ export function start(initial: MessageEvent) {
       const users = [...new Map(client.getAllUser().map(user => [user.userId, user])).values()];
       const residents = scope && client.getSubsessionClient().getSubsessionList().find(room => room.subsessionId === subsession.subsessionId);
       const joinedGuids = new Set(residents ? residents.userList.flatMap(user => user.isInSubsession && user.userGuid ? [user.userGuid] : []) : []);
-      const candidates = scope ? peopleInVideoRoom(users, subsession.subsessionId, self, joinedGuids) : users.filter(user => user.bVideoOn && !user.subsessionId);
-      candidates.sort((a, b) => Number(b.isHost) - Number(a.isHost) || a.userId - b.userId);
-      const selection = roomVideoPage(candidates, scope ? page : 0);
+      // La galería muestra a todas las personas de la sesión principal, también sin cámara.
+      const gallery = root.dataset.view === 'gallery', roster = !!scope || gallery;
+      const candidates = scope ? peopleInVideoRoom(users, subsession.subsessionId, self, joinedGuids) : users.filter(user => !user.subsessionId && (gallery || user.bVideoOn));
+      candidates.sort((a, b) => Number(b.isHost) - Number(a.isHost) || Number(b.bVideoOn) - Number(a.bVideoOn) || a.userId - b.userId);
+      const selection = roomVideoPage(candidates, roster ? page : 0);
       page = selection.page;
       const visible = selection.people;
-      if (scope && selection.pages > 1) {
+      if (roster && selection.pages > 1) {
         paging.hidden = false;
         if (!paging.isConnected) root.append(paging);
       } else paging.remove();
@@ -219,8 +232,8 @@ export function start(initial: MessageEvent) {
         tile.dataset.userId = id; tile.className = 'video-tile';
         const player = videos.get(user.userId);
         const person = document.createElement('span'); person.className = 'video-tile-name';
-        person.textContent = `${user.displayName}${scope && user.userId === self ? ' (tú)' : ''}${scope && user.muted ? ' · Silenciado' : ''}`;
-        if (!player && scope) {
+        person.textContent = `${user.displayName}${roster && user.userId === self ? ' (tú)' : ''}${roster && user.muted ? ' · Silenciado' : ''}`;
+        if (!player && roster) {
           const initial = document.createElement('div'); initial.className = 'video-tile-initial';
           initial.textContent = user.displayName.slice(0, 1).toLocaleUpperCase(); initial.setAttribute('aria-hidden', 'true');
           tile.replaceChildren(initial, person);
@@ -247,7 +260,7 @@ export function start(initial: MessageEvent) {
   async function dispose() {
     if (disposed) return;
     disposed = true;
-    clearTimeout(recordingTimer); sharing.dispose(); programAudio.close(); window.removeEventListener('message', receive);
+    clearTimeout(recordingTimer); sharing.dispose(); programAudio.close(); signals.dispose(); window.removeEventListener('message', receive);
     try { await joinTask; await operations; await renders; if (joined) await checked(client.leave()); }
     catch { /* La destrucción del cliente libera los recursos aunque la red falle. */ }
     finally { joined = false; await ZoomVideo.destroyClient(); root.replaceChildren(); emit('disconnected'); }
@@ -255,9 +268,9 @@ export function start(initial: MessageEvent) {
   function receive(event: MessageEvent) {
     if (event.source !== parent || event.origin !== origin || event.data?.nonce !== nonce || event.data?.source !== 'soflia-studio') return;
     const { type, detail } = event.data;
-    if (type === 'set-view' && initial.data.presentation === 'instructor') {
+    if (type === 'set-view') {
       const view = studioCallViewSchema.safeParse(detail);
-      if (view.success) root.dataset.view = view.data;
+      if (view.success && root.dataset.view !== view.data) { root.dataset.view = view.data; page = 0; render(); }
       return;
     }
     if(type==='program-audio-stop'){programAudio.close();return;}
@@ -274,6 +287,9 @@ export function start(initial: MessageEvent) {
       else await checked(stream.startVideo(devices.videoOptions()));
     });
     else if (type === 'get-devices') action(async()=>{reportDevices();});
+    // Las señales no esperan la cola de medios: una mano no debe aguardar al micrófono.
+    else if (type === 'signal') { if (joined && !disposed) void signals.send(detail).catch(() => { if (!disposed) emit('signal-error'); }); }
+    else if (type === 'moderate') action(() => signals.moderate(detail));
     else if (type === 'select-device') action(async()=>{await devices.select(detail);});
     else if (type === 'captions' && typeof detail === 'boolean') action(async () => {
       const transcription = client.getLiveTranscriptionClient();
@@ -342,6 +358,7 @@ export function start(initial: MessageEvent) {
       await checked(client.join(args.sessionName, args.token, args.userName, args.password));
       joined = true; stream = client.getMediaStream();
       devices=callDevices(stream,()=>({audio,camera,speaker:audio||speakerOnly}),checked);
+      signals.ready(stream);
       if (disposed) return;
       sdkPreview = document.createElement(stream.isStartShareScreenWithVideoElement() ? 'video' : 'canvas');
       sdkPreview.className = 'sdk-share-preview';

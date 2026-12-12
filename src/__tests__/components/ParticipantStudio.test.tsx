@@ -162,16 +162,33 @@ describe('aula del participante',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Cerrar actividad'}));fireEvent.click(screen.getByRole('button',{name:'Abrir actividad'}));
     expect(screen.getByRole('textbox',{name:'Tu entrega'})).toHaveValue('');expect(screen.getByRole('button',{name:'Guardar entrega'})).toBeDisabled();
   });
-  it('envía quiz y solicitudes de palabra a la sala actual con moderación',async()=>{
-    snapshot.state.members[0].room_id='room';open();
+  it('envía el quiz a la sala actual y levanta la mano por la llamada sin escribir en el chat',async()=>{
+    snapshot.state.members[0].room_id='room';
+    let raised=false;const raiseHand=vi.fn((value:boolean)=>{raised=value;return true;});
+    media.calls={get handRaised(){return raised;},raiseHand,clearAudioNotice:vi.fn(),audioNotice:null} as unknown as StudioMediaRuntime['calls'];
+    const view=open();
     fireEvent.click(screen.getByRole('tab',{name:'Actividades y materiales'}));
     fireEvent.click(screen.getByRole('button',{name:'Abrir quiz'}));fireEvent.click(screen.getByRole('button',{name:'ARepetitiva'}));
     await waitFor(()=>expect(send).toHaveBeenCalledWith({type:'answer_quiz',quiz_id:'quiz',answer:0}));
     fireEvent.click(screen.getByRole('button',{name:'Cerrar actividad'}));fireEvent.click(screen.getByRole('button',{name:'Levantar la mano'}));
-    await waitFor(()=>expect(send).toHaveBeenCalledWith({type:'post',content:'✋ Solicito la palabra.',question:false,room_id:'room'}));
+    expect(raiseHand).toHaveBeenCalledWith(true);expect(screen.getByRole('status')).toHaveTextContent('El instructor ve tu mano levantada');
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({type:'post'}));
+    view.rerender(<StudioRuntimeContext.Provider value={{snapshot,send,busy:false} as unknown as StudioRuntime}><StudioMediaContext.Provider value={{...media}}><ParticipantStudio onBack={vi.fn()} onClose={vi.fn()}/></StudioMediaContext.Provider></StudioRuntimeContext.Provider>);
+    fireEvent.click(screen.getByRole('button',{name:'Bajar la mano'}));expect(raiseHand).toHaveBeenLastCalledWith(false);
   });
-  it('desactiva solicitud de palabra y reacciones cuando el instructor cierra el chat',()=>{
-    snapshot.state.moderation.locked=true;open();expect(screen.getByRole('button',{name:'Levantar la mano'})).toBeDisabled();expect(screen.getByRole('button',{name:'Reacciones'})).toBeEnabled();
+  it('explica que la mano requiere la transmisión y la conserva habilitada aunque el chat esté cerrado',()=>{
+    snapshot.state.moderation.locked=true;open();
+    const hand=screen.getByRole('button',{name:'Levantar la mano'});expect(hand).toBeEnabled();expect(screen.getByRole('button',{name:'Reacciones'})).toBeEnabled();
+    fireEvent.click(hand);expect(screen.getByRole('status')).toHaveTextContent('cuando se conecte la transmisión');expect(send).not.toHaveBeenCalled();
+  });
+  it('muestra las solicitudes de audio del instructor y permite activar el micrófono',()=>{
+    media.zoomConnected=true;const clear=vi.fn();
+    media.calls={handRaised:false,raiseHand:vi.fn(),clearAudioNotice:clear,audioNotice:'unmute-request'} as unknown as StudioMediaRuntime['calls'];
+    open();const prompt=screen.getByRole('status');expect(prompt).toHaveTextContent('El instructor te pide activar tu micrófono');
+    fireEvent.click(within(prompt).getByRole('button',{name:'Activar micrófono'}));expect(mute).toHaveBeenCalledOnce();expect(clear).toHaveBeenCalled();
+  });
+  it('bloquea la mano solo cuando el acceso del participante está bloqueado',()=>{
+    snapshot.state.moderation.restrictions.student='blocked';open();expect(screen.getByRole('button',{name:'Levantar la mano'})).toBeDisabled();
   });
   it('conecta controles del SDK y no confunde la cámara con captura local',()=>{
     media.zoomConnected=true;open();fireEvent.click(screen.getByRole('button',{name:'Activar micrófono'}));fireEvent.click(screen.getByRole('button',{name:'Activar cámara'}));fireEvent.click(screen.getByRole('button',{name:'Activar subtítulos automáticos'}));
@@ -200,5 +217,20 @@ describe('aula del participante',()=>{
     vi.mocked(askParticipantTutor).mockImplementation(()=>new Promise(resolve=>{complete=resolve;}));
     const view=open();fireEvent.click(screen.getByRole('tab',{name:'Soflia'}));fireEvent.change(screen.getByRole('textbox',{name:'Tu pregunta a Soflia'}),{target:{value:'Pista'}});fireEvent.click(screen.getByRole('button',{name:'Enviar pregunta a Soflia'}));
     const signal=vi.mocked(askParticipantTutor).mock.calls[0][3];view.unmount();expect(signal.aborted).toBe(true);await act(async()=>{complete('Tarde');});
+  });
+});
+describe('galería de participantes del alumno',()=>{
+  it('alterna la galería de la llamada sin desmontar el receptor',()=>{
+    const setCallView=vi.fn();media.zoomConnected=true;media.zoomStage=<div data-testid="receptor"/>;media.setCallView=setCallView;media.callVisual={cameras:true,remoteShare:true,roomId:null};
+    open();const stage=screen.getByRole('region',{name:'Escenario de la clase'});const receiver=within(stage).getByTestId('receptor');
+    expect(setCallView).toHaveBeenLastCalledWith('combined');expect(within(stage).getByText('Pantalla compartida')).toBeInTheDocument();
+    fireEvent.click(within(stage).getByRole('button',{name:'Ver a los participantes'}));
+    expect(setCallView).toHaveBeenLastCalledWith('gallery');expect(within(stage).getByText('Participantes')).toBeInTheDocument();
+    fireEvent.click(within(stage).getByRole('button',{name:'Volver a la clase'}));
+    expect(setCallView).toHaveBeenLastCalledWith('combined');expect(within(stage).getByTestId('receptor')).toBe(receiver);
+  });
+  it('explica que la galería requiere la transmisión conectada',()=>{
+    open();fireEvent.click(screen.getByRole('button',{name:'Ver a los participantes'}));
+    expect(screen.getByRole('status')).toHaveTextContent('cuando se conecte la transmisión');
   });
 });

@@ -34,6 +34,7 @@ const AppModals = lazy(() => import('./AppModals').then(module => ({ default: mo
 const AppSidebar = lazy(() => import('./AppSidebar').then(module => ({ default: module.AppSidebar })));
 const AppWorkspace = lazy(() => import('./AppWorkspace').then(module => ({ default: module.AppWorkspace })));
 const OrbWindowRoot = lazy(() => import('./OrbWindowRoot').then(module => ({ default: module.OrbWindowRoot })));
+const LiveClassReturnBar = lazy(() => import('../components/learning-live/LiveClassReturnBar').then(module => ({ default: module.LiveClassReturnBar })));
 const LearningWorkspace = lazy(() => import('../components/learning-live/LearningWorkspace').then(module => ({ default: module.LearningWorkspace })));
 const LearningSessions = lazy(() => import('../components/learning-live/LearningSessions').then(module => ({ default: module.LearningSessions })));
 const STARTUP_AUTH_GRACE_MS = 700;
@@ -91,11 +92,18 @@ export function AppContent() {
   const [renderStartupOverlay, setRenderStartupOverlay] = useState(() => !isOrbWindow);
   const [isStartupOverlayExiting, setIsStartupOverlayExiting] = useState(false);
   const ipc = useAppIpcTriggers({ isOrbWindow });
-  const liveWorkspace = useLearningLiveSession({ auth, enabled: !isOrbWindow, onNotice: setShareLinkNotice, onRequested: () => { setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); } });
-  const liveRoomVisible = !!liveWorkspace.reference && activeView === 'live-sessions';
+  const [liveRoomMinimized, setLiveRoomMinimized] = useState(false);
+  const liveWorkspace = useLearningLiveSession({ auth, enabled: !isOrbWindow, onNotice: setShareLinkNotice, onRequested: () => { setIsBrowserWorkspaceOpen(false); setLiveRoomMinimized(false); setActiveView('live-sessions'); } });
+  const liveRoomVisible = !!liveWorkspace.reference && activeView === 'live-sessions' && !liveRoomMinimized;
+  // El aula sigue montada mientras exista: navegar por SofLIA no corta la llamada.
+  // En segundo plano se vuelve invisible e inerte sin `display: none`, para que el
+  // iframe siga renderizando video y pantalla compartida.
+  const liveRoomInBackground = !!liveWorkspace.reference && !liveRoomVisible;
   const projectScopeStale = (activeView === 'project' || activeView === 'project-hub') && projectSelectionScope !== userId + '/' + orgId;
   const browserWorkspaceVisible = isBrowserWorkspaceOpen && !liveRoomVisible && !projectScopeStale;
-  const closeLiveRoom = () => { liveWorkspace.dismiss(); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
+  const closeLiveRoom = () => { setLiveRoomMinimized(false); liveWorkspace.dismiss(); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
+  const minimizeLiveRoom = () => { setLiveRoomMinimized(true); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
+  const restoreLiveRoom = () => { setLiveRoomMinimized(false); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
   const { getScopedMessagesHandler } = chat;
   const scopedMessagesHandler = useMemo(() => getScopedMessagesHandler(folder.currentFolderId), [folder.currentFolderId, getScopedMessagesHandler]);
   const handlers = useAppViewHandlers({ activeView, chat, folder, setActiveView, setExternalPrompt });
@@ -254,8 +262,8 @@ export function AppContent() {
           setTheme={setTheme}
           theme={theme}
         /></Suspense>}
-        {liveRoomVisible && liveWorkspace.reference && <Suspense fallback={<div role="status">Cargando aula…</div>}><LearningWorkspace key={`${user?.id}:${liveWorkspace.reference.organization_slug}:${liveWorkspace.reference.session_id}`} reference={liveWorkspace.reference} onClose={closeLiveRoom} onBackToSessions={closeLiveRoom} /></Suspense>}
-        {!liveWorkspace.reference && !browserWorkspaceVisible && activeView === 'live-sessions' && <Suspense fallback={<div role="status">Cargando sesiones…</div>}><LearningSessions key={`${user?.id}:${orgId}`} organizationSlug={sofiaContext?.currentOrganization?.slug} organizationName={sofiaContext?.currentOrganization?.name} onOpenManagement={async (url) => {
+        {liveWorkspace.reference && <div className={liveRoomVisible ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'pointer-events-none fixed inset-0 -z-10 flex flex-col opacity-0'} data-testid="live-room-host" data-state={liveRoomVisible ? 'visible' : 'background'} aria-hidden={!liveRoomVisible || undefined} inert={!liveRoomVisible}><Suspense fallback={<div role="status">Cargando aula…</div>}><LearningWorkspace key={`${user?.id}:${liveWorkspace.reference.organization_slug}:${liveWorkspace.reference.session_id}`} reference={liveWorkspace.reference} onClose={closeLiveRoom} onBackToSessions={closeLiveRoom} onMinimize={minimizeLiveRoom} /></Suspense></div>}
+        {!liveRoomVisible && !browserWorkspaceVisible && activeView === 'live-sessions' && <Suspense fallback={<div role="status">Cargando sesiones…</div>}><LearningSessions key={`${user?.id}:${orgId}`} organizationSlug={sofiaContext?.currentOrganization?.slug} organizationName={sofiaContext?.currentOrganization?.name} onOpenManagement={async (url) => {
           const response = await integratedBrowserService.createTab(url);
           if (!response.success) throw new Error('No se pudo abrir Learning.');
           setIsBrowserWorkspaceOpen(true);
@@ -287,7 +295,7 @@ export function AppContent() {
           onSelectConversation={handlers.handleSelectConversation}
           onOpenBrowser={() => setIsBrowserWorkspaceOpen(true)}
           onOpenMeetings={() => { setIsBrowserWorkspaceOpen(false); setActiveView('meetings'); }}
-          onOpenLiveSessions={() => { liveWorkspace.dismiss(); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); }}
+          onOpenLiveSessions={() => { if (liveWorkspace.reference) restoreLiveRoom(); else { liveWorkspace.dismiss(); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); } }}
           orgId={orgId}
           setShareTarget={setShareTarget}
           shareLinkNotice={shareLinkNotice}
@@ -314,6 +322,7 @@ export function AppContent() {
       </div>
       {/* En el navegador el panel flota dentro de su layout para reservar espacio a la vista nativa. */}
       {!browserWorkspaceVisible && !liveRoomVisible && <AgentActivityPanel className="absolute bottom-3 right-3 top-3 z-40 max-w-[calc(100%-24px)]" />}
+      {liveRoomInBackground && <Suspense fallback={null}><LiveClassReturnBar onReturn={restoreLiveRoom} /></Suspense>}
       </div>
     </div>
     </ArtifactViewerProvider></AgentActivityProvider>

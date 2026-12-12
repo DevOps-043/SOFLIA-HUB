@@ -9,10 +9,14 @@
 .participant-stage-content > * { width: 100%; height: 100%; min-height: 0; }
 .participant-stage-content .studio-zoom-frame { display: block; min-height: 0; height: 100%; border-radius: 0; }
 .participant-stage-fallback { position: absolute; inset: 0; display: flex; background: var(--studio-inset); }
-.participant-stage-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 24px 16px 60px; text-align: center; gap: 10px; }
-.participant-stage-empty > svg { width: 30px; height: 30px; color: var(--studio-muted); }
-.participant-stage-empty h2 { margin: 0; font-size: 22px; font-weight: 550; letter-spacing: -.04em; }
-.participant-stage-empty p { margin: 0; font-size: 13px; color: var(--studio-muted); }
+.participant-stage-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; min-width: 0; height: 100%; padding: 32px 24px; text-align: center; box-sizing: border-box; }
+.participant-stage-empty-icon { position: relative; display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 6px; border-radius: 18px; color: var(--studio-accent); background: color-mix(in srgb, var(--studio-accent) 10%, var(--studio-surface)); }
+.participant-stage-empty-icon svg { width: 26px; height: 26px; }
+.participant-stage-empty[data-connecting] .participant-stage-empty-icon::after { content: ''; position: absolute; inset: -6px; border-radius: 22px; border: 2px solid color-mix(in srgb, var(--studio-accent) 45%, transparent); animation: participant-stage-pulse 1.6s ease-out infinite; }
+.participant-stage-empty h2 { margin: 0; max-width: 32ch; font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; text-wrap: balance; }
+.participant-stage-empty p { margin: 0; max-width: 46ch; font-size: 13px; line-height: 1.5; color: var(--studio-muted); text-wrap: balance; }
+@keyframes participant-stage-pulse { from { opacity: .9; transform: scale(.92); } to { opacity: 0; transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .participant-stage-empty[data-connecting] .participant-stage-empty-icon::after { animation: none; opacity: .6; } }
 .participant-stage-status { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 7px 11px; border-radius: 8px; background: var(--studio-surface); color: var(--studio-muted); font-size: 12px; text-align: center; }
 .participant-studio .participant-stage-listen { position: absolute; z-index: 2; bottom: 12px; left: 12px; display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--color-primary-val); color: var(--color-on-accent-val); }
 .participant-stage-listen svg { width: 15px; height: 15px; }
@@ -78,26 +82,42 @@
 .participant-conversations .studio-chat-composer { margin: auto 10px 10px; flex-shrink: 0; border-radius: 22px; padding: 8px 7px 8px 12px; }
 .participant-conversations .studio-message-list { padding-top: 14px; }
 .participant-conversations .studio-send { background: var(--studio-surface) !important; color: var(--studio-muted) !important; border-radius: 50%; }
-.participant-tutor > header { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; }
-.participant-tutor > header strong { font-size: 14px; display: block; }
-.participant-tutor > header small { color: var(--studio-muted); font-size: 10px; display: block; margin-top: 3px; }
-.participant-tutor-symbol { display: grid; place-items: center; color: var(--studio-accent); width: 28px; height: 28px; }
-.participant-tutor-symbol svg { width: 26px; height: 26px; }
-.participant-tutor-context { display: flex; align-items: center; gap: 7px; margin: 0 14px 8px; padding: 8px 10px; border-radius: 8px; background: var(--studio-inset); color: var(--studio-muted); font-size: 10px; }
-.participant-tutor-context svg { width: 13px; height: 13px; }
-.participant-tutor-messages { overflow-y: auto; flex: 1; min-height: 0; padding: 10px 14px; scrollbar-width: thin; }
-.participant-tutor-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 160px; height: 100%; gap: 8px; text-align: center; padding: 12px; }
-.participant-tutor-empty > svg { width: 26px; height: 26px; color: var(--studio-accent); }
-.participant-tutor-empty h3 { margin: 0; font-size: 15px; font-weight: 550; }
-.participant-tutor-empty p, .participant-tutor-empty small { margin: 0; font-size: 12px; line-height: 1.6; color: var(--studio-muted); }
-.participant-tutor-empty small { font-size: 10px; }
-.participant-tutor-message { background: var(--studio-inset); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; margin-right: 14px; }
-.participant-tutor-message.is-user { margin-left: 18px; margin-right: 0; background: color-mix(in srgb,var(--studio-accent) 6%,var(--studio-surface)); }
-.participant-tutor-message strong { font-size: 9px; color: var(--studio-muted); font-weight: 500; }
-.participant-tutor-message p { margin: 4px 0 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
-.participant-tutor-suggestions { display: flex; gap: 6px; padding: 8px 12px 10px; }
-.participant-tutor-suggestions button { display: flex; align-items: center; gap: 5px; border: 1px solid var(--studio-border); border-radius: 8px; padding: 6px 7px; font-size: 10px; }
-.participant-tutor-suggestions svg { width: 12px; height: 12px; }
+.participant-tutor > header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; border-bottom: 1px solid var(--studio-border); }
+.participant-tutor > header > div { flex: 1; min-width: 0; }
+.participant-tutor > header strong { display: block; font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
+.participant-tutor > header small { display: block; margin-top: 2px; color: var(--studio-muted); font-size: 11px; }
+.participant-tutor-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--studio-inset); }
+.participant-tutor > header .participant-tutor-avatar { width: 34px; height: 34px; }
+.participant-tutor-avatar.is-large { width: 64px; height: 64px; margin-bottom: 4px; box-shadow: 0 8px 24px color-mix(in srgb, var(--studio-accent) 18%, transparent); }
+.participant-tutor-context { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 9px; border-radius: 999px; background: var(--studio-inset); color: var(--studio-muted); font-size: 10px; white-space: nowrap; }
+.participant-tutor-context svg { width: 12px; height: 12px; }
+.participant-tutor-messages { display: flex; flex-direction: column; gap: 16px; overflow-y: auto; flex: 1; min-height: 0; padding: 16px 14px; scrollbar-width: thin; }
+.participant-tutor-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 200px; padding: 12px; text-align: center; }
+.participant-tutor-empty h3 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+.participant-tutor-empty p { max-width: 30ch; margin: 0; font-size: 12px; line-height: 1.6; color: var(--studio-muted); text-wrap: balance; }
+.participant-tutor-message { display: flex; gap: 10px; min-width: 0; }
+.participant-tutor-message.is-user { justify-content: flex-end; }
+.participant-tutor-message.is-user p { max-width: 85%; margin: 0; padding: 9px 14px; border-radius: 18px 18px 4px 18px; background: #0A2540; color: #fff; font-size: 13px; font-weight: 500; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.dark .participant-tutor-message.is-user p { background: #00D4B3; color: #0A0D12; }
+.participant-tutor-answer { flex: 1; min-width: 0; padding-top: 3px; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.participant-tutor-answer > :first-child { margin-top: 0; }
+.participant-tutor-typing { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px; }
+.participant-tutor-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--studio-muted); animation: participant-tutor-dot 1.2s ease-in-out infinite; }
+.participant-tutor-typing i:nth-child(2) { animation-delay: .15s; }
+.participant-tutor-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes participant-tutor-dot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .participant-tutor-typing i { animation: none; opacity: .6; } }
+.participant-tutor-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+.participant-tutor-suggestions.is-inline { justify-content: flex-start; margin: 0; padding: 0 12px 8px; }
+.participant-tutor-suggestions button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid var(--studio-border); border-radius: 999px; font-size: 11px; color: var(--color-text-main); background: var(--studio-surface); }
+.participant-tutor-suggestions button:hover { border-color: color-mix(in srgb, var(--studio-accent) 45%, var(--studio-border)); color: var(--studio-accent); }
+.participant-tutor-suggestions svg { width: 13px; height: 13px; }
+.participant-tutor-composer { display: flex; align-items: flex-end; gap: 6px; margin: 0 10px 10px; padding: 6px 6px 6px 14px; border: 1px solid var(--studio-border); border-radius: 22px; background: var(--studio-surface); box-shadow: 0 2px 10px rgb(0 0 0 / .05); }
+.participant-tutor-composer:focus-within { border-color: color-mix(in srgb, var(--studio-accent) 55%, var(--studio-border)); }
+.participant-tutor-composer textarea { flex: 1; min-width: 0; max-height: 120px; padding: 7px 0; border: 0; outline: none; resize: none; background: transparent; color: var(--color-text-main); font: inherit; font-size: 13px; }
+.participant-tutor-send { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--studio-accent) !important; color: var(--color-on-accent-val) !important; }
+.participant-tutor-send:disabled { opacity: .4; }
+.participant-tutor-send svg { width: 15px; height: 15px; }
 .participant-inline-notice { margin: 6px 12px; font-size: 11px; color: var(--studio-muted); }
 .participant-floating-controls { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 12px); }
 .participant-media-dock { white-space: nowrap; }

@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { getSofiaClient } from './iris/clients';
 import { getSofiaSessionUserId } from './main/sofia-session';
 import { readLearningBaseUrl } from './learning-sso';
@@ -48,6 +48,19 @@ export function registerLearningLiveHandlers(openTab: (url: string) => Promise<u
   let workspaceInFlight = 0;
   const studioWatches = new Map<number, () => void>();
   const studioGenerations = new Map<number, number>();
+  // Con el aula abierta, minimizar o tapar SofLIA no debe ralentizar la llamada
+  // ni la pantalla compartida. Se restaura el valor previo al cerrar el aula.
+  const throttling = new Map<number, { contents: WebContents; previous: boolean }>();
+  const keepStudioActive = (contents: WebContents) => {
+    if (throttling.has(contents.id) || contents.isDestroyed()) return;
+    throttling.set(contents.id, { contents, previous: contents.getBackgroundThrottling() });
+    contents.setBackgroundThrottling(false);
+  };
+  const releaseStudioActive = (id: number) => {
+    const entry = throttling.get(id);
+    throttling.delete(id);
+    if (entry && !entry.contents.isDestroyed()) entry.contents.setBackgroundThrottling(entry.previous);
+  };
   const stopStudioWatch = (id: number) => {
     studioGenerations.set(id, (studioGenerations.get(id) ?? 0) + 1);
     studioWatches.get(id)?.(); studioWatches.delete(id);
@@ -59,7 +72,7 @@ export function registerLearningLiveHandlers(openTab: (url: string) => Promise<u
     try { return await requestLearningStudio(input, { baseUrl: readLearningBaseUrl(), getIdentity: readIdentity }); }
     finally { workspaceInFlight--; }
   });
-  ipcMain.handle('learning-live:unwatch-studio', (event) => { stopStudioWatch(event.sender.id); return { success: true }; });
+  ipcMain.handle('learning-live:unwatch-studio', (event) => { stopStudioWatch(event.sender.id); releaseStudioActive(event.sender.id); return { success: true }; });
   ipcMain.handle('learning-live:watch-studio', async (event, input: unknown) => {
     const reference = studioReferenceSchema.safeParse(input);
     if (!reference.success || workspaceInFlight >= 4) return { success: false, error: 'No se pudo iniciar Realtime.' };
@@ -77,7 +90,8 @@ export function registerLearningLiveHandlers(openTab: (url: string) => Promise<u
       if (getSofiaSessionUserId() === identity.userId && !event.sender.isDestroyed()) event.sender.send('learning-live:studio-event', notice);
       else stopStudioWatch(id);
     });
-    const destroyed = () => { stopStudioWatch(id); studioGenerations.delete(id); };
+    keepStudioActive(event.sender);
+    const destroyed = () => { stopStudioWatch(id); studioGenerations.delete(id); throttling.delete(id); };
     const cleanup = () => { stop(); event.sender.removeListener('destroyed', destroyed); };
     studioWatches.set(id, cleanup);
     event.sender.once('destroyed', destroyed);

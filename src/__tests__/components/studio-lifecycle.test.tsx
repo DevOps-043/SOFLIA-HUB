@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { keepConfirmedSessionStatus } from '../../shared/studio-session-status';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StudioLifecycleNotice } from '../../components/learning-live/StudioLifecycleNotice';
 import { studioConnectionLabel } from '../../components/learning-live/studio-connection-label';
 import { ConnectedStudio } from '../../components/learning-live/ConnectedStudio';
@@ -15,7 +15,8 @@ vi.mock('../../components/learning-live/instructor/useStudioSession',()=>({useSt
 vi.mock('../../components/learning-live/instructor/useStudioMedia',()=>({useStudioMedia:()=>({stop:mocks.stop,error:'',pending:false})}));
 vi.mock('../../components/learning-live/instructor/InstructorStudio',async()=>{
   const {useStudioMediaRuntime}=await import('../../components/learning-live/instructor/StudioMediaContext');
-  return {InstructorStudio:function TestInstructor(){const media=useStudioMediaRuntime();return <><button onClick={media?.connectZoom}>Conectar QA</button>{media?.zoomStage}</>;}};
+  const {useStudioRuntime}=await import('../../components/learning-live/instructor/StudioRuntimeContext');
+  return {InstructorStudio:function TestInstructor({onBack,onClose}:{onBack:()=>void;onClose:()=>void}){const media=useStudioMediaRuntime(),runtime=useStudioRuntime();return <><button onClick={media?.connectZoom}>Conectar QA</button><button onClick={onBack}>Volver QA</button><button onClick={onClose}>Salir QA</button><button onClick={()=>void runtime?.send({type:'post',content:'Hola',question:false,room_id:null})}>Enviar QA</button>{media?.zoomStage}</>;}};
 });
 vi.mock('../../components/learning-live/instructor/StudioZoomFrame',async()=>{
   const {forwardRef,useImperativeHandle,useEffect}=await import('react');
@@ -40,7 +41,7 @@ it('distingue conexión local, confirmación en Academy y estados terminales',()
   fireEvent.click(screen.getByRole('button',{name:'Actualizar confirmación'}));expect(refresh).toHaveBeenCalledOnce();
   expect(studioConnectionLabel(true,false,'scheduled')).toBe('Video conectado');
   view.rerender(<StudioLifecycleNotice status="live" connected busy={false} refresh={refresh}/>);
-  expect(screen.getByRole('status')).toHaveTextContent('Inicio confirmado en Academy');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
   expect(studioConnectionLabel(true,false,'live')).toBe('Sesión en vivo');
   view.rerender(<StudioLifecycleNotice status="ended" connected={false} busy={false} refresh={refresh}/>);
   expect(screen.getByRole('status')).toHaveTextContent('La sesión finalizó');
@@ -57,7 +58,8 @@ it('el SDK conectado mantiene confirmación pendiente hasta actualizar live desd
   fireEvent.click(await screen.findByRole('button',{name:'SDK conectado'}));
   expect(screen.getByRole('status')).toHaveTextContent('Academy todavía no confirma');
   mocks.runtime={...mocks.runtime,snapshot:{...snapshot,session_status:'live'}};view.rerender(workspace());
-  expect(screen.getByRole('status')).toHaveTextContent('Inicio confirmado en Academy');
+  expect(screen.queryByText(/Academy todavía no confirma/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Inicio confirmado en Academy/)).not.toBeInTheDocument();
 });
 it.each(['ended','cancelled'] as const)('un cierre %s libera el iframe y evita nuevas conexiones',async status=>{
   const view=render(workspace());await authorize();
@@ -120,4 +122,26 @@ it('una respuesta tardía no revierte live ni reabre un estado terminal del mism
   expect(keepConfirmedSessionStatus(closed,{...live,session_status:undefined}).session_status).toBe('ended');
   expect(keepConfirmedSessionStatus(closed,{...snapshot,user_id:'otra-cuenta'}).session_status).toBe('scheduled');
   expect(keepConfirmedSessionStatus(closed,{...snapshot,session_id:'otra-sesion'}).session_status).toBe('scheduled');
+});
+it('volver conserva la llamada en segundo plano y salir exige confirmación del instructor',async()=>{
+  const onBack=vi.fn(),onClose=vi.fn(),onMinimize=vi.fn();
+  render(<ConnectedStudio reference={reference} onClose={onClose} onBack={onBack} onMinimize={onMinimize}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Volver QA'}));expect(onBack).toHaveBeenCalledOnce();expect(onMinimize).not.toHaveBeenCalled();
+  await authorize();fireEvent.click(await screen.findByRole('button',{name:'SDK conectado'}));mocks.command.mockClear();
+  fireEvent.click(screen.getByRole('button',{name:'Volver QA'}));
+  expect(onMinimize).toHaveBeenCalledOnce();expect(mocks.command).not.toHaveBeenCalledWith('leave');expect(screen.getByRole('button',{name:'SDK conectado'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Salir QA'}));
+  const dialog=screen.getByRole('dialog',{name:'¿Salir de la transmisión?'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Seguir en la clase'}));
+  expect(screen.queryByRole('dialog',{name:'¿Salir de la transmisión?'})).not.toBeInTheDocument();expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Salir QA'}));
+  fireEvent.click(within(screen.getByRole('dialog',{name:'¿Salir de la transmisión?'})).getByRole('button',{name:'Salir de la transmisión'}));
+  expect(mocks.command).toHaveBeenCalledWith('leave');expect(onClose).toHaveBeenCalledOnce();
+});
+it('un cambio confirmado avisa a la llamada para que el grupo lo relea al instante',async()=>{
+  const send=vi.fn().mockResolvedValue(true);mocks.runtime={...mocks.runtime,send};
+  render(workspace());await authorize();fireEvent.click(await screen.findByRole('button',{name:'SDK conectado'}));mocks.command.mockClear();
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Enviar QA'}));});
+  expect(send).toHaveBeenCalledWith({type:'post',content:'Hola',question:false,room_id:null},undefined);
+  expect(mocks.command).toHaveBeenCalledWith('signal',{signal:{kind:'sync',id:expect.any(String)}});
 });

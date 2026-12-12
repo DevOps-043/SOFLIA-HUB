@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { studioReactionSchema } from './live-studio.contract';
 
 /** Capacidades confirmadas por el runtime, nunca permisos elegidos por la UI. */
 export const studioCallControlsSchema = z.object({
@@ -6,8 +7,43 @@ export const studioCallControlsSchema = z.object({
   listening: z.boolean().optional(),
 }).strict();
 export type StudioCallControls = z.infer<typeof studioCallControlsSchema>;
-export type StudioCallCommand = 'listen' | 'mute' | 'toggle-mic' | 'toggle-camera' | 'captions' | 'visit-room' | 'sync-rooms' | 'leave' | 'start-share' | 'stop-share' | 'get-devices' | 'select-device' | 'set-view';
-export const studioCallViewSchema = z.enum(['screen', 'camera', 'combined']);
+export type StudioCallCommand = 'listen' | 'mute' | 'toggle-mic' | 'toggle-camera' | 'captions' | 'visit-room' | 'sync-rooms' | 'leave' | 'start-share' | 'stop-share' | 'get-devices' | 'select-device' | 'set-view' | 'signal' | 'moderate';
+const callId = z.string().uuid();
+/**
+ * Señales efímeras de la llamada (canal de comandos del proveedor). No sustituyen
+ * el estado académico: solo aceleran mano levantada y reacciones.
+ */
+export const studioCallSignalSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('hand'), id: callId, raised: z.boolean() }).strict(),
+  z.object({ kind: z.literal('reaction'), id: callId, emoji: studioReactionSchema, room_id: callId.nullable() }).strict(),
+  z.object({ kind: z.literal('lower-hand'), id: callId }).strict(),
+  z.object({ kind: z.literal('hand-sync'), id: callId }).strict(),
+  // Aviso sin contenido: alguien cambió el estado académico; cada cliente lo relee de Learning.
+  z.object({ kind: z.literal('sync'), id: callId }).strict(),
+]);
+export type StudioCallSignal = z.infer<typeof studioCallSignalSchema>;
+export const studioCallSignalRequestSchema = z.object({ signal: studioCallSignalSchema, to: z.number().int().positive().optional() }).strict();
+export type StudioCallSignalRequest = z.infer<typeof studioCallSignalRequestSchema>;
+const callPerson = z.object({ userId: z.number().int().nonnegative(), userKey: z.string().max(128), name: z.string().max(160), host: z.boolean() }).strict();
+export const studioReceivedSignalSchema = z.object({ signal: studioCallSignalSchema, sender: callPerson }).strict();
+export type StudioReceivedSignal = z.infer<typeof studioReceivedSignalSchema>;
+export const studioCallRosterSchema = z.object({
+  allowUnmute: z.boolean(),
+  people: z.array(callPerson.extend({ audio: z.boolean(), muted: z.boolean(), video: z.boolean() }).strict()).max(500),
+}).strict();
+export type StudioCallRoster = z.infer<typeof studioCallRosterSchema>;
+export const studioAudioModerationSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('mute'), userId: z.number().int().positive() }).strict(),
+  z.object({ action: z.literal('ask-unmute'), userId: z.number().int().positive() }).strict(),
+  z.object({ action: z.literal('mute-all') }).strict(),
+  z.object({ action: z.literal('allow-unmute'), enabled: z.boolean() }).strict(),
+]);
+export type StudioAudioModeration = z.infer<typeof studioAudioModerationSchema>;
+/** Avisos de audio que el proveedor dirige al participante. */
+export const studioAudioNoticeSchema = z.enum(['unmute-request', 'muted-by-host', 'mic-locked']);
+export type StudioAudioNotice = z.infer<typeof studioAudioNoticeSchema>;
+/** `gallery` muestra a todas las personas de la llamada, con iniciales si su cámara está apagada. */
+export const studioCallViewSchema = z.enum(['screen', 'camera', 'combined', 'gallery']);
 export type StudioCallView = z.infer<typeof studioCallViewSchema>;
 export const studioCallVisualSchema = z.object({ cameras: z.boolean(), remoteShare: z.boolean(), roomId: z.string().uuid().nullable().optional() }).strict();
 export type StudioCallVisual = z.infer<typeof studioCallVisualSchema>;

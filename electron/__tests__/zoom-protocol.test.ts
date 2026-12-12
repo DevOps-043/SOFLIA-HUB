@@ -32,5 +32,7 @@ describe('recursos aislados de Meeting SDK', () => {
     }
     expect(policy).toContain("default-src 'self'");
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    // Aislar el documento activó una ruta de decodificación que dejó el video en negro.
+    expect(response.headers.get('Document-Isolation-Policy')).toBeNull();
   });
 });

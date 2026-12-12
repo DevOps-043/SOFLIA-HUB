@@ -5,7 +5,8 @@ import type { StudioSnapshot } from '../../shared/live-studio.contract';
 import type { WorkspaceSnapshot } from '../../shared/learning-workspace.contract';
 import { learningLiveService } from '../../services/learning-live-service';
 const generate=vi.hoisted(()=>vi.fn());
-vi.mock('../../services/gemini-chat/client',()=>({getGenAiClient:async()=>({models:{generateContentStream:generate}})}));
+vi.mock('../../services/openai-chat/client',()=>({getOpenAI:async()=>({responses:{create:generate}})}));
+const delta=(text:string)=>({type:'response.output_text.delta',delta:text});
 const access={reference:{organization_slug:'acme',session_id:'session'},userId:'student'};
 let permission:WorkspaceSnapshot;
 beforeEach(()=>{
@@ -19,10 +20,21 @@ describe('Soflia tutora de la sesión',()=>{
     const context=participantTutorContext({title:'Clase',state,asset_urls:{private:'url'}} as unknown as StudioSnapshot,'p');
     expect(context).toEqual({title:'Clase',practice:{title:'Práctica',instructions:'Pasos'}});expect(JSON.stringify(context)).not.toMatch(/Secreto|private|correct/);
   });
-  it('genera texto sin herramientas, con señal de cancelación y límites',async()=>{
-    generate.mockResolvedValue((async function*(){yield{text:'Una '};yield{text:'pista'};})());const chunks=vi.fn();const signal=new AbortController().signal;
-    expect(await askParticipantTutor('Ayuda',[],{title:'Clase'},signal,chunks,access)).toBe('Una pista');
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({config:expect.objectContaining({tools:[],abortSignal:signal,maxOutputTokens:1500})}));expect(chunks).toHaveBeenLastCalledWith('Una pista');
+  it('genera texto por el puente nativo de SofLIA sin herramientas, con cancelación y límites',async()=>{
+    generate.mockResolvedValue((async function*(){yield delta('Una ');yield{type:'response.created'};yield delta('pista');})());const chunks=vi.fn();const signal=new AbortController().signal;
+    expect(await askParticipantTutor('Ayuda',[{role:'user',text:'Hola'},{role:'model',text:'¿En qué te ayudo?'}],{title:'Clase'},signal,chunks,access)).toBe('Una pista');
+    const [body,options]=generate.mock.calls[0];
+    expect(body).toMatchObject({model:'gpt-6-luna',stream:true,store:false,max_output_tokens:1500,input:[{role:'user',content:'Hola'},{role:'assistant',content:'¿En qué te ayudo?'},{role:'user',content:'Ayuda'}]});
+    expect(body).not.toHaveProperty('tools');expect(body.instructions).toContain('"title":"Clase"');expect(options).toEqual({signal,maxRetries:0});
+    expect(chunks).toHaveBeenLastCalledWith('Una pista');
+  });
+  it('distingue una verificación fallida de la política y reintenta una vez si Learning está ocupado',async()=>{
+    vi.mocked(learningLiveService.workspace).mockResolvedValueOnce({success:false,code:'unavailable',error:'Ocupado'}).mockResolvedValueOnce({success:false,code:'unavailable',error:'Ocupado'});
+    await expect(askParticipantTutor('Ayuda',[],{title:'Clase'},new AbortController().signal,vi.fn(),access)).rejects.toThrow('No pudimos verificar');
+    expect(learningLiveService.workspace).toHaveBeenCalledTimes(2);expect(generate).not.toHaveBeenCalled();
+    vi.mocked(learningLiveService.workspace).mockResolvedValueOnce({success:false,code:'unavailable',error:'Ocupado'});
+    generate.mockResolvedValue((async function*(){yield delta('Listo');})());
+    await expect(askParticipantTutor('Ayuda',[],{title:'Clase'},new AbortController().signal,vi.fn(),access)).resolves.toBe('Listo');
   });
   it('rechaza entrada larga y cancelación antes de solicitar IA',async()=>{
     const controller=new AbortController();controller.abort();await expect(askParticipantTutor('Ayuda',[],{title:'Clase'},controller.signal,vi.fn())).rejects.toThrow();

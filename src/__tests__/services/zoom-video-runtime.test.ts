@@ -169,6 +169,31 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     expect(document.getElementById('meeting')).not.toHaveClass('has-local-share');
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'sharing', detail: false }), origin);
   });
+  it('no previsualiza la pantalla completa compartida para evitar el espejo infinito', async () => {
+    const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn(), getSettings: () => ({ displaySurface: 'monitor' }) });
+    const capture = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
+    vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(capture);
+    sdk.stream.startShareScreen.mockImplementation(async () => { await navigator.mediaDevices.getDisplayMedia({ video: true }); });
+    launch(); await flush(); command('start-share'); await flush();
+    const preview = document.querySelector<HTMLVideoElement>('.share-preview')!;
+    expect(preview.hidden).toBe(true); expect(preview.srcObject).toBeNull();
+    expect(document.querySelector<HTMLElement>('.share-monitor-notice')!.hidden).toBe(false);
+    expect(document.getElementById('meeting')).toHaveClass('has-local-share');
+    track.dispatchEvent(new Event('ended'));
+    expect(document.querySelector<HTMLElement>('.share-monitor-notice')!.hidden).toBe(true);
+  });
+  it('la galería muestra a todas las personas de la sesión principal, también sin cámara', async () => {
+    sdk.client.getAllUser.mockReturnValue([{ userId: 1, displayName: 'Instructora', isHost: true, bVideoOn: false }, { userId: 7, displayName: 'Ana', bVideoOn: false, muted: true }, { userId: 9, displayName: 'Otra sala', bVideoOn: false, subsessionId: 'sala' }]);
+    launch('participant'); await flush();
+    expect(document.querySelectorAll('.video-tile')).toHaveLength(0);
+    command('set-view', 'gallery'); await flush();
+    const names = [...document.querySelectorAll('.video-tile-name')].map(item => item.textContent);
+    expect(names).toEqual(['Instructora', 'Ana · Silenciado']);
+    expect(document.querySelectorAll('.video-tile-initial')).toHaveLength(2);
+    expect(document.getElementById('meeting')!.dataset.view).toBe('gallery');
+    command('set-view', 'combined'); await flush();
+    expect(document.querySelectorAll('.video-tile')).toHaveLength(0);
+  });
   it('retira la vista activa cuando el proveedor rechaza la transmisión', async () => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
     vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue({ getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream);

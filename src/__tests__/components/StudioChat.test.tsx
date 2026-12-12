@@ -34,7 +34,7 @@ describe('chat académico en tiempo real',()=>{
   });
   it('el emoji del compositor reacciona en video sin insertarlo en el mensaje',async()=>{
     render(view());write('Texto sin emoji');fireEvent.click(screen.getByRole('button',{name:'Añadir reacción'}));fireEvent.click(screen.getByRole('button',{name:'Enviar reacción 👏'}));
-    await waitFor(()=>expect(send).toHaveBeenCalledWith({type:'reaction',emoji:'👏',room_id:null}));expect(screen.getByRole('textbox')).toHaveValue('Texto sin emoji');
+    await waitFor(()=>expect(send).toHaveBeenCalledWith({type:'reaction',emoji:'👏',room_id:null},expect.any(String)));expect(screen.getByRole('textbox')).toHaveValue('Texto sin emoji');
   });
   it('conserva cambios escritos durante un envío y serializa Enter repetido',async()=>{
     let complete!:(value:boolean)=>void;send.mockReturnValue(new Promise<boolean>(resolve=>{complete=resolve;}));
@@ -56,8 +56,9 @@ describe('chat académico en tiempo real',()=>{
   it('no envía durante composición de texto ni al introducir un salto de línea',()=>{
     render(view());write('Hola');fireEvent.keyDown(screen.getByRole('textbox'),{key:'Enter',isComposing:true});fireEvent.keyDown(screen.getByRole('textbox'),{key:'Enter',shiftKey:true});expect(send).not.toHaveBeenCalled();
   });
-  it('muestra desconexión y vuelve a suscribir al pulsar reconectar',()=>{
-    runtime.realtime='Realtime desconectado';render(view());expect(screen.getByText('Sin conexión en vivo')).toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:'Reconectar chat'}));expect(reconnect).toHaveBeenCalledOnce();
+  it('no muestra el estado técnico de la conexión: el aula se recupera sola',()=>{
+    runtime.realtime='Realtime desconectado';render(view());
+    expect(screen.queryByText(/Sin conexión en vivo|Conectando chat|Chat en vivo/)).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Reconectar chat'})).not.toBeInTheDocument();
   });
   it('no cambia la lectura al escribir ni recibir mensajes si se desplazó hacia arriba',()=>{
     const panel=render(view());const list=screen.getByRole('log');Object.defineProperties(list,{scrollHeight:{value:1000},clientHeight:{value:200}});list.scrollTop=100;fireEvent.scroll(list);write('Borrador');expect(list.scrollTop).toBe(100);

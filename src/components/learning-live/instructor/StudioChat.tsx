@@ -65,8 +65,6 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
   }
   const leader = [...authors.values()].sort((a, b) => b.count - a.count)[0];
   const common = [...questions.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2);
-  const connection=runtime?.realtime;
-  const connected=connection==='Realtime conectado';
   async function submit(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
@@ -119,7 +117,6 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
     <section className="studio-panel studio-chat">
       <header className="studio-panel-heading"><h2><LiveIcon name="chat" />{room ? `Chat · ${room.name}` : 'Chat de la sesión'}</h2>{!compact && <button className="studio-icon-button" aria-label="Moderar chat" disabled={!canManage} aria-expanded={moderation} onClick={() => {setIntervalDraft(interval);setModeration(!moderation);}}><LiveIcon name="settings" /></button>}</header>
       <div className="studio-chat-tabs"><button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>Todos <span>{contextual.length}</span></button><button aria-pressed={tab === 'questions'} onClick={() => setTab('questions')}>Preguntas <span>{contextual.filter((message) => message.question).length}</span></button></div>
-      {connection&&<div className="studio-chat-connection" role="status"><span><i className={connected?'is-connected':''}/>{connected?'Chat en vivo':connection==='Conectando Realtime'?'Conectando chat…':'Sin conexión en vivo'}</span>{!connected&&connection!=='Conectando Realtime'&&<button onClick={()=>void (runtime.reconnect?.()??runtime.refresh())}>Reconectar chat</button>}</div>}
       {moderation && <div className="studio-moderation" aria-label="Controles de moderación">
         <strong><LiveIcon name="shield" />Moderación</strong>
         <label>Solo el instructor puede escribir<input type="checkbox" role="switch" checked={locked} onChange={(event) => setLocked(event.target.checked)} /></label>

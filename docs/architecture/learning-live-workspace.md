@@ -10,7 +10,7 @@ Estado: implementación local para pruebas; despliegue pendiente. Actualizado: 2
 <!-- evidence: src/shared/live-studio-domain.ts -->
 <!-- evidence: packages/zoom-runtime/runtime.ts -->
 
-La entrada Sesiones síncronas, debajo de Navegador y Reuniones, abre la agenda de la organización activa. Learning verifica bearer y asignación académica. Seleccionar una sesión sustituye navegador, conversaciones y agentes por un aula React; no abre automáticamente medios ni pestañas externas. Volver o salir regresan a la agenda.
+La entrada Sesiones síncronas, debajo de Navegador y Reuniones, abre la agenda de la organización activa. Learning verifica bearer y asignación académica. Seleccionar una sesión sustituye navegador, conversaciones y agentes por un aula React; no abre automáticamente medios ni pestañas externas. Sin llamada, Volver o Salir regresan a la agenda. Con la llamada conectada o pendiente, Volver minimiza el aula: sigue montada y oculta, y la barra «Clase en curso · Volver al aula» la restaura. El instructor confirma antes de salir de la transmisión; ver [continuidad y moderación](#continuidad-de-la-clase-manos-y-moderación-de-audio).
 
 `ConnectedStudio` consulta el snapshot del estudio y selecciona Instructor o Participante exclusivamente con el `can_manage` de Learning. La primera vista conserva chat y estadísticas a la izquierda, escenario y escenas al centro, herramientas a la derecha y barra de medios compacta. La segunda recibe contenido, chat permitido, materiales, quiz publicado y prácticas. El selector de rol existe solo en las fixtures de prueba.
 
@@ -243,7 +243,7 @@ Meeting SDK 6.5.0 usa React 18.3.1 en un paquete privado con lockfile propio, si
 El aula del participante separa escenario/actividades de una columna de conversación
 que ocupa toda la altura disponible. Comparte iconos, tokens y chat académico con
 el instructor, sin sus controles de producción. Una barra flotante reúne medios,
-solicitud de palabra, reacciones y un único acceso a salas asignadas. El espacio
+mano levantada, reacciones y un único acceso a salas asignadas. El espacio
 final dentro de las listas permite alcanzar entregas o materiales mientras la
 barra flota sobre la parte inferior de actividades, sin un hueco externo.
 En contenedores estrechos se alternan Clase y Conversaciones sin desmontar borradores.
@@ -275,10 +275,15 @@ para cuando vuelva a haber espacio. Los paneles y medios permanecen montados.
 No hay persistencia, contratos HTTP/IPC, solicitudes de red ni permisos nuevos.
 
 La ayuda individual Soflia envía solo pregunta, historial de esa conversación y
-título/instrucciones de la práctica elegida a la IA configurada en Hub. Antes de
-cada solicitud consulta el contrato workspace existente: identidad y sesión deben
-coincidir, IA debe estar habilitada y el consentimiento debe corresponder a la
-versión vigente. Ante ausencia o error bloquea la generación. No usa herramientas,
+título/instrucciones de la práctica elegida al modelo de SofLIA. Usa el puente
+nativo de OpenAI que usa el chat principal (`openai-chat/client`); la clave nunca
+llega al renderer. Antes usaba el cliente Gemini retirado y se quedaba en «Pensando…».
+Antes de cada solicitud consulta el contrato workspace existente: identidad y
+sesión deben coincidir, IA debe estar habilitada y el consentimiento debe
+corresponder a la versión vigente. Una denegación bloquea la generación. Si
+Learning responde ocupado, reintenta una vez y distingue «no pudimos verificar»
+de «la organización no habilitó IA». El panel usa el diseño del chat de SofLIA:
+avatar, burbuja propia, respuesta en Markdown e indicador de escritura. No usa herramientas,
 archivos, claves de quiz ni chat público. La conversación vive en memoria, con
 cancelación al salir, 45 segundos de espera y límites de 2000 caracteres de entrada
 y 8000 de salida. No sustituye el consentimiento académico por un clic en enviar.
@@ -295,7 +300,7 @@ sin capturar; activas usan los métodos switch del SDK. Meeting usa su selector
 oficial y no presenta la prueba local como configuración de llamada.
 
 El chat académico conserva una sola fuente de mensajes en Learning, independiente
-del transporte audiovisual. Submit serializado evita Enter duplicado, conserva
+del transporte audiovisual; la mano levantada no se publica como mensaje. Submit serializado evita Enter duplicado, conserva
 texto escrito durante el envío y nunca publica tras una restricción local conocida.
 El servidor sigue siendo la autoridad. Realtime muestra conexión y reintento;
 la recuperación completa vuelve a leer, suscribir y renovar presencia. Una
@@ -314,6 +319,86 @@ La respuesta confirma `snapshot.participation_version: 1`; sin confirmación se
 ocultan ajustes de cadencia y reacciones, conservando el chat y medios anteriores.
 Hub mantiene la unión Meeting/Video del contrato existente; ampliar su esquema
 no activa un proveedor Video en el servidor ni modifica su configuración.
+
+## Continuidad de la clase, manos y moderación de audio
+
+<!-- evidence: src/components/learning-live/instructor/useStudioCallSignals.ts -->
+<!-- evidence: packages/zoom-runtime/call-signals.ts -->
+
+`AppContent` conserva el aula montada mientras exista la referencia de sesión.
+Fuera de la vista del aula, el contenedor se oculta sin desmontar el iframe.
+La llamada, la pantalla compartida y los borradores continúan. Abrir Sesiones
+o «Volver al aula» la restauran. Solo Salir, con confirmación del instructor, o
+seleccionar otra sesión desmontan el aula. Mientras el estudio está suscrito,
+main desactiva el throttling en segundo plano de esa ventana. Así, minimizar
+SofLIA para presentar otra aplicación no ralentiza la llamada. Al cerrar el aula
+restaura el valor anterior.
+
+Con Video SDK, manos levantadas y reacciones viajan por el canal de comandos de
+la llamada. Son JSON de hasta 512 caracteres validado con `studioCallSignalSchema`.
+El adaptador descarta mensajes propios, inválidos o con más de una reacción por
+segundo del mismo remitente. También descarta «bajar mano» o «sincronizar» de
+quien no sea anfitrión o gestor. La identidad del remitente es su `user_key` firmado.
+La mano no se publica en el chat ni se persiste en Learning. Al conectarse, el
+instructor pide una sincronización y los participantes con la mano levantada la
+vuelven a anunciar. Las reacciones se registran también en Learning con el mismo
+identificador. El cliente que ya la mostró por la llamada no la repite. El
+instructor filtra las reacciones si las desactivó o si bloqueó a su autor.
+
+El instructor abre Participantes desde el dock o desde el indicador de manos.
+Puede dar la palabra, lo que pide activar el micrófono y baja la mano. También
+puede silenciar a una persona o a todos y permitir o impedir que los
+participantes activen su micrófono. Usa `muteAudio`, `unmuteAudio`, `muteAllAudio`
+y `allowAudioUnmutedBySelf` de Video SDK, solo con rol de anfitrión. La lista
+excluye al instructor y a personas en salas. El participante recibe avisos al
+ser silenciado, al pedírsele el micrófono o si los micrófonos están bloqueados.
+Meeting conserva sus controles oficiales; ahí la mano no está disponible.
+
+Si Realtime no confirma la suscripción, el estudio lee el snapshot cada 3 s
+(instructor) o 5 s (participante) con la ventana visible. Deja de hacerlo al
+confirmarse. Tras 15 s sin confirmación, el chat deja de mostrar «Conectando chat…».
+Main registra el estado no `SUBSCRIBED` del canal, sin contenido académico,
+para diagnosticar la causa. El aviso de inicio confirmado en Academy se retiró;
+el de video conectado sin confirmación sigue visible porque permite actualizar.
+
+En el participante, la pantalla compartida ocupa todo el escenario y la cámara
+del instructor queda como miniatura en la esquina. El diseño usa una celda de
+grid común y no depende del `position` del contenedor del SDK. La ventana
+principal concede `fullscreen` solo a sus propios contenidos. Así funciona la
+pantalla completa del escenario.
+
+### Rendimiento de la pantalla compartida
+
+El iframe de la llamada no se aísla. Con `Document-Isolation-Policy`, Video
+SDK obtenía `SharedArrayBuffer` solo en ese documento. En una sesión real, el
+video del instructor llegó en negro al participante, así que se retiró.
+La captura se limita a 1080p, 15 fps ideales y 30 máximos, con prioridad de
+nitidez. Así, un monitor 2K o 4K no satura el codificador. Al compartir la
+pantalla completa, el instructor no ve una vista previa de su propia captura.
+Esa vista generaba un espejo infinito que cambiaba cada cuadro y acumulaba
+retraso. Ventanas y pestañas conservan la vista previa. Las señales de la
+llamada reintentan hasta cuatro veces mientras se conecta el canal de comandos.
+Sobre el escenario del instructor aparecen las manos levantadas con «Dar la palabra».
+Con Realtime conectado se conserva una lectura de respaldo cada 20 s.
+
+### Galería de participantes y chat sin retraso
+
+La vista previa del instructor tiene el modo «Participantes». El escenario del
+alumno tiene el botón «Ver a los participantes». Ambos envían `set-view: gallery`
+al iframe: la sesión principal muestra a todas las personas, con iniciales si
+su cámara está apagada, hasta nueve por página. Fuera de la galería solo aparecen
+cámaras encendidas, como antes.
+
+Tras cada comando confirmado por Learning, salvo presencia, el cliente envía la
+señal `sync` por la llamada. Es un aviso sin contenido. Quien la recibe relee
+el snapshot de Learning en 120 ms y los avisos seguidos se agrupan. Así, chat,
+actividades y moderación llegan en menos de un segundo aunque Realtime no
+conecte. El adaptador acepta un aviso cada 250 ms por remitente. Sin Realtime, la
+lectura periódica es de 3 s para ambos roles. La suscripción se reintenta en
+segundo plano cada 30 s. El chat ya no muestra el estado técnico de la conexión
+ni el botón para reconectarlo.
+
+Cambio: [fix-live-class-continuity-and-moderation](../../openspec/changes/fix-live-class-continuity-and-moderation/proposal.md).
 
 La grabación automática y sus repeticiones usan el contrato recordings dentro
 del canal studio existente. Learning conserva runs/files/jobs privados y el

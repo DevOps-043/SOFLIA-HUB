@@ -5,6 +5,12 @@ import { STUDIO_TUTOR_UNAVAILABLE, type StudioCommand, type StudioSnapshot } fro
 import { onStudioInvalidation, studioCommand, studioOperation, uploadStudioFile } from '../../../services/live-studio-service';
 import { StudioAssetUrls } from '../../../services/studio-asset-urls';
 
+/** Lectura de respaldo mientras Realtime no confirma la suscripción. */
+export const STUDIO_FALLBACK_INSTRUCTOR_MS = 3000;
+export const STUDIO_FALLBACK_PARTICIPANT_MS = 3000;
+export const STUDIO_SAFETY_REFRESH_MS = 20000;
+export const STUDIO_RESUBSCRIBE_MS = 30000;
+
 export function useStudioSession(reference: LearningLiveSessionReference) {
   const slug = reference.organization_slug, session = reference.session_id;
   const scope = slug + ':' + session;
@@ -69,6 +75,8 @@ export function useStudioSession(reference: LearningLiveSessionReference) {
       setRealtime('Conectando Realtime');
       const result=await window.learningLive?.watchStudio?.({organization_slug:slug,session_id:session});
       if(generation===epoch.current&&!result?.success)setRealtime('Realtime no disponible');
+      // Una suscripción que nunca confirma no debe mostrarse como «conectando» indefinidamente.
+      else window.setTimeout(()=>{if(generation===epoch.current)setRealtime(previous=>previous==='Conectando Realtime'?'Realtime no disponible':previous);},15000);
     } catch { if(generation===epoch.current)setRealtime('Realtime no disponible'); }
     finally { if(generation===epoch.current)watching.current=false; }
   },[slug,session]);
@@ -141,5 +149,23 @@ export function useStudioSession(reference: LearningLiveSessionReference) {
     }, 30000);
     return () => { disposed = true; epoch.current = generation + 1; stop(); window.clearInterval(heartbeat); void window.learningLive?.unwatchStudio?.(); };
   }, [slug, session, refresh, send, subscribe]);
+  const realtimeConnected = realtime === 'Realtime conectado';
+  const realtimeConnecting = realtime === 'Conectando Realtime', hasSnapshot = !!snapshot;
+  useEffect(() => {
+    if (realtimeConnected || realtimeConnecting || !hasSnapshot) return;
+    // Sin botón de reconexión: reintenta la suscripción en segundo plano mientras la lectura periódica cubre el hueco.
+    const timer = window.setInterval(() => { if (!document.hidden) void subscribe(); }, STUDIO_RESUBSCRIBE_MS);
+    return () => window.clearInterval(timer);
+  }, [realtimeConnected, realtimeConnecting, hasSnapshot, subscribe]);
+  const loaded = !!snapshot, manages = !!snapshot?.can_manage;
+  const closed = snapshot?.session_status === 'ended' || snapshot?.session_status === 'cancelled';
+  useEffect(() => {
+    if (!loaded || closed) return;
+    // Sin invalidaciones en vivo, chat y actividades no pueden esperar al latido de 30 s.
+    // Con Realtime conectado se conserva una lectura espaciada por si el canal deja de entregar cambios.
+    const interval = realtimeConnected ? STUDIO_SAFETY_REFRESH_MS : manages ? STUDIO_FALLBACK_INSTRUCTOR_MS : STUDIO_FALLBACK_PARTICIPANT_MS;
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, interval);
+    return () => window.clearInterval(timer);
+  }, [realtimeConnected, loaded, closed, manages, refresh]);
   return { snapshot, error:readError||error, busy, realtime, send, askTutor, reconnect, refresh: () => { setError(''); return refresh(); }, upload: (file: File) => uploadStudioFile(reference, file) };
 }

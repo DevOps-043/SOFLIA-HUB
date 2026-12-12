@@ -10,6 +10,10 @@ export function subscribeStudioRevisions(client: SupabaseClient, reference: Lear
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_studio_revisions', filter: `session_id=eq.${reference.session_id}` }, () => emit('changed'))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'live_studio_revisions', filter: `session_id=eq.${reference.session_id}` }, () => emit('changed'))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'live_sessions', filter: `id=eq.${reference.session_id}` }, () => emit('changed'))
-    .subscribe((status) => emit(status === 'SUBSCRIBED' ? 'connected' : 'disconnected'));
+    .subscribe((status, error) => {
+      // Sin contenido académico: solo el estado del canal para diagnosticar latencia.
+      if (status !== 'SUBSCRIBED' && !disposed) console.warn(`[Estudio] Realtime ${status}${error?.message ? `: ${error.message.slice(0, 200)}` : ''}`);
+      emit(status === 'SUBSCRIBED' ? 'connected' : 'disconnected');
+    });
   return () => { if (disposed) return; disposed = true; void client.removeChannel(channel); };
 }

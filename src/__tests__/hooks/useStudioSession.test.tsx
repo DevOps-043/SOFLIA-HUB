@@ -109,3 +109,43 @@ it('una denegación observada invalida todas las solicitudes que ya estaban en v
  await act(async()=>{finishRead({success:false,code:'access_denied',error:'Revocado'});await reading;});
  expect(result.current.snapshot).toBeNull();
 });
+describe('respaldo sin Realtime',()=>{
+  it('consulta periódicamente mientras Realtime no confirma y la espacia al conectarse',async()=>{
+    vi.useFakeTimers({shouldAdvanceTime:true});
+    try{
+      const {result}=renderHook(()=>useStudioSession(ref));
+      await waitFor(()=>expect(watch).toHaveBeenCalledOnce());await waitFor(()=>expect(result.current.busy).toBe(false));
+      const reads=()=>studio.mock.calls.filter(([,operation])=>operation.type==='snapshot').length;
+      const before=reads();
+      await act(async()=>{await vi.advanceTimersByTimeAsync(5100);});
+      expect(reads()).toBeGreaterThan(before);
+      await act(async()=>invalidate({session_id:ref.session_id,status:'connected'}));
+      const connected=reads();
+      await act(async()=>{await vi.advanceTimersByTimeAsync(11000);});
+      expect(reads()).toBe(connected);
+      await act(async()=>{await vi.advanceTimersByTimeAsync(9500);});
+      expect(reads()).toBe(connected+1);
+    }finally{vi.useRealTimers();}
+  });
+  it('no deja el chat en «conectando» si Realtime nunca confirma la suscripción',async()=>{
+    vi.useFakeTimers({shouldAdvanceTime:true});
+    try{
+      const {result}=renderHook(()=>useStudioSession(ref));
+      await waitFor(()=>expect(watch).toHaveBeenCalledOnce());expect(result.current.realtime).toBe('Conectando Realtime');
+      await act(async()=>{await vi.advanceTimersByTimeAsync(15100);});
+      expect(result.current.realtime).toBe('Realtime no disponible');
+    }finally{vi.useRealTimers();}
+  });
+});
+describe('recuperación de Realtime sin botón',()=>{
+  it('reintenta la suscripción en segundo plano cuando el canal no está disponible',async()=>{
+    vi.useFakeTimers({shouldAdvanceTime:true});
+    try{
+      watch.mockResolvedValueOnce({success:false});
+      const {result}=renderHook(()=>useStudioSession(ref));
+      await waitFor(()=>expect(result.current.realtime).toBe('Realtime no disponible'));
+      await act(async()=>{await vi.advanceTimersByTimeAsync(30100);});
+      expect(watch).toHaveBeenCalledTimes(2);
+    }finally{vi.useRealTimers();}
+  });
+});

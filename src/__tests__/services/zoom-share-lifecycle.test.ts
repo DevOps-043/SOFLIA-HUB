@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { manageZoomSharing } from '../../../packages/zoom-runtime/share-lifecycle';
+import { manageZoomSharing, SHARE_CAPTURE_LIMITS } from '../../../packages/zoom-runtime/share-lifecycle';
 function stream() { const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() }); return { track, value: { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream }; }
 describe('ciclo de vida de compartir en Zoom', () => {
   it('espera audio anunciado y no entrega una emisión incompleta antes de terminar la negociación',async()=>{
@@ -17,6 +17,17 @@ describe('ciclo de vida de compartir en Zoom', () => {
     ready(originalAudio as unknown as MediaStreamTrack);
     expect((await capture).getAudioTracks()).toEqual([clone]);sharing.stop();
     expect(clone.stop).toHaveBeenCalled();expect(originalAudio.stop).not.toHaveBeenCalled();
+  });
+  it('limita la captura a 1080p con prioridad de nitidez y conserva la fuente si no admite el ajuste',async()=>{
+    const limited=Object.assign(new EventTarget(),{readyState:'live',stop:vi.fn(),contentHint:'',applyConstraints:vi.fn().mockResolvedValue(undefined)});
+    const rigid=Object.assign(new EventTarget(),{readyState:'live',stop:vi.fn(),contentHint:'',applyConstraints:vi.fn().mockRejectedValue(new Error('Sin ajuste'))});
+    for(const track of [limited,rigid]){
+      const devices={getDisplayMedia:async()=>({getTracks:()=>[track],getVideoTracks:()=>[track]})} as unknown as MediaDevices;
+      const changed=vi.fn();manageZoomSharing(devices,changed);
+      await devices.getDisplayMedia({video:true});
+      expect(track.applyConstraints).toHaveBeenCalledWith(SHARE_CAPTURE_LIMITS);expect(track.contentHint).toBe('detail');expect(changed).toHaveBeenCalledWith(true,expect.anything());
+    }
+    expect(SHARE_CAPTURE_LIMITS).toEqual({width:{max:1920},height:{max:1080},frameRate:{ideal:15,max:30}});
   });
   it('libera video pendiente al cancelar y rechaza una preparación de audio fallida',async()=>{
     const value=stream();let reject!:(error:Error)=>void;

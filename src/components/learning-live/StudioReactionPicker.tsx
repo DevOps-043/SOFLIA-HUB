@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import { studioReactionSchema } from '../../shared/live-studio.contract';
 import { useStudioRuntime } from './instructor/StudioRuntimeContext';
 import { useStudioTime } from './useStudioTime';
+import { useStudioMediaRuntime } from './instructor/StudioMediaContext';
 
 export function StudioReactionPicker({roomId,onComplete}:{roomId:string|null;onComplete:()=>void}) {
-  const runtime=useStudioRuntime(),sending=useRef(false);
+  const runtime=useStudioRuntime(),calls=useStudioMediaRuntime()?.calls,sending=useRef(false);
   const [error,setError]=useState('');
   const snapshot=runtime?.snapshot;
   const last=snapshot?.state.participation?.[snapshot.user_id]?.last_reaction_at;
@@ -13,7 +14,10 @@ export function StudioReactionPicker({roomId,onComplete}:{roomId:string|null;onC
   async function react(emoji:typeof studioReactionSchema.options[number]) {
     if(!allowed||!runtime||sending.current)return;
     sending.current=true;setError('');
-    try{if(await runtime.send({type:'reaction',emoji,room_id:roomId}))onComplete();else setError('No se pudo enviar la reacción. Reintenta en un momento.');}
+    // La llamada la muestra al instante; Learning la registra con el mismo id para no duplicarla.
+    const id=crypto.randomUUID();
+    calls?.sendReaction({id,emoji,roomId,author:snapshot?.state.members.find(member=>member.user_id===snapshot.user_id)?.name||'Tú'});
+    try{if(await runtime.send({type:'reaction',emoji,room_id:roomId},id))onComplete();else setError('No se pudo enviar la reacción. Reintenta en un momento.');}
     catch{setError('No se pudo enviar la reacción. Reintenta en un momento.');}
     finally{sending.current=false;}
   }

@@ -90,8 +90,9 @@ export function createOrFocusMainWindow(input: {
     void win.loadFile(path.join(input.rendererDist, 'index.html'));
   }
 
-  win.webContents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(permission === 'media');
+  win.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
+    // Pantalla completa solo para la propia ventana de SofLIA (escenario del aula).
+    callback(permission === 'media' || permission === 'fullscreen' && webContents === win.webContents);
   });
   configureMainDisplayMedia(win);
 
