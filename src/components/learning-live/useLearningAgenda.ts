@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { learningLiveService } from '../../services/learning-live-service';
+import { useAuth } from '../../contexts/AuthContext';
+import { isLearningSessionRejected } from '../../shared/learning-live-session';
 import type { LiveCatalog } from '../../shared/learning-live-catalog';
 import {
   agendaPermissions,
@@ -12,6 +14,7 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /** Aísla consulta, caducidad y respuestas tardías de la presentación. */
 export function useLearningAgenda(organizationSlug?: string) {
+  const { recoverSofiaSession } = useAuth();
   const [result, setResult] = useState<{
     key: string;
     catalog?: LiveCatalog;
@@ -36,13 +39,20 @@ export function useLearningAgenda(organizationSlug?: string) {
   useEffect(() => {
     let disposed = false;
     if (!organizationSlug) return;
-    void learningLiveService
-      .catalog({
-        organization_slug: organizationSlug,
-        page,
-        view,
-        ...(tab === 'history' ? { period: 'past' as const } : {}),
-      })
+    const query = () => learningLiveService.catalog({
+      organization_slug: organizationSlug,
+      page,
+      view,
+      ...(tab === 'history' ? { period: 'past' as const } : {}),
+    });
+    const load = async () => {
+      const response = await query();
+      if (!disposed && isLearningSessionRejected(response) && await recoverSofiaSession() && !disposed) {
+        return query();
+      }
+      return response;
+    };
+    void load()
       .then((response) => {
         if (disposed) return;
         const nextPermissions = response.success ? agendaPermissions(response.catalog) : null;
@@ -69,7 +79,7 @@ export function useLearningAgenda(organizationSlug?: string) {
     return () => {
       disposed = true;
     };
-  }, [organizationSlug, page, view, tab, requestKey]);
+  }, [organizationSlug, page, view, tab, requestKey, recoverSofiaSession]);
 
   useEffect(() => {
     if (!catalog || tab === 'history') return;

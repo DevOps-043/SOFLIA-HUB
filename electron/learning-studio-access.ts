@@ -1,4 +1,5 @@
-import { STUDIO_RECORDING_NOTICE_HEADER, STUDIO_RECORDING_NOTICE_REQUIRED, STUDIO_TUTOR_HEADER, STUDIO_TUTOR_PENDING, STUDIO_TUTOR_POLICY_REQUIRED, STUDIO_TUTOR_ROOM_CHANGED, STUDIO_TUTOR_UNAVAILABLE, studioRequestSchema, studioResponseSchema, type StudioResult } from '../src/shared/live-studio.contract';
+import { STUDIO_RECORDING_NOTICE_HEADER, STUDIO_RECORDING_NOTICE_REQUIRED, STUDIO_TUTOR_HEADER, STUDIO_TUTOR_PENDING, STUDIO_TUTOR_POLICY_REQUIRED, STUDIO_TUTOR_ROOM_CHANGED, STUDIO_TUTOR_UNAVAILABLE, studioRequestSchema, studioResponseSchema } from '../src/shared/live-studio.contract';
+import { learningSessionRejected, type HubStudioResult } from '../src/shared/learning-live-session';
 import { learningLiveEndpoint, readLearningResponse } from './learning-live-http';
 import { createLogger } from './utils/logger';
 
@@ -40,7 +41,7 @@ const knownErrors: Record<string, string> = {
   'La sesión está cerrada': 'La sesión está cerrada',
 };
 
-export async function requestLearningStudio(input: unknown, deps: { baseUrl: string; getIdentity: () => Promise<{ userId: string; accessToken: string } | null>; fetcher?: typeof fetch }): Promise<StudioResult> {
+export async function requestLearningStudio(input: unknown, deps: { baseUrl: string; getIdentity: () => Promise<{ userId: string; accessToken: string } | null>; fetcher?: typeof fetch }): Promise<HubStudioResult> {
   const parsed = studioRequestSchema.safeParse(input);
   const endpoint = learningLiveEndpoint(deps.baseUrl, 'studio');
   if (!parsed.success || !endpoint) return { success: false, code: 'access_denied', error: 'Solicitud del estudio inválida.' };
@@ -80,7 +81,7 @@ export async function requestLearningStudio(input: unknown, deps: { baseUrl: str
       if (response.status === 401) {
         // El filtro de cookies web puede rechazar una ruta aún sin habilitar para bearer.
         if (detail?.error === 'UNAUTHENTICATED') return { success: false, code: 'unavailable', error: integrationUnavailable };
-        return { success: false, code: 'not_ready', error: 'Learning no pudo validar tu sesión. Vuelve a iniciar sesión en Hub.' };
+        return learningSessionRejected;
       }
       if (response.status === 404 && detail?.error === 'Sesión no encontrada') return { success: false, code: 'access_denied', error: 'Esta sesión ya no está disponible en tu organización.' };
       if (typeof detail?.error === 'string') {

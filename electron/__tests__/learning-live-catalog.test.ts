@@ -47,7 +47,9 @@ describe('catálogo académico del escritorio', () => {
   ])('presenta el HTTP %i sin inventar una falta de permisos', async (status, code, error) => {
     const deps = dependencies();
     deps.fetcher.mockResolvedValueOnce(new Response('private-token', { status: Number(status) }));
-    expect(await requestLearningLiveCatalog(input, deps)).toEqual({ success: false, code, error });
+    expect(await requestLearningLiveCatalog(input, deps)).toEqual({
+      success: false, code, error, ...(status === 401 ? { reason: 'session_rejected' } : {}),
+    });
   });
   it('identifica el rechazo del filtro web antes del handler bearer', async () => {
     const deps = dependencies();

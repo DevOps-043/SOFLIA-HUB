@@ -105,9 +105,11 @@ export function useAuthLifecycle(deps: AuthLifecycleDeps): void {
       const { data: { subscription } } = source.onAuthStateChange((event, session) => {
         if (disposed || event === 'INITIAL_SESSION' && eventObserved) return;
         eventObserved = true;
+        const nextUserId = session?.user?.id ?? null;
+        const sameOwner = nextUserId !== null && deps.operations.matchesSubject(deps.operations.capture(), nextUserId);
         const initialCheck = event === 'INITIAL_SESSION' && !session?.user;
         if (initialCheck ? !deps.operations.canRestore()
-          : !deps.operations.observe(event, event === 'SIGNED_OUT' ? null : session?.user?.id ?? null)) return;
+          : !deps.operations.observe(event, event === 'SIGNED_OUT' ? null : nextUserId)) return;
         operation.abort();
         operation = new AbortController();
         linkScope();
@@ -130,8 +132,12 @@ export function useAuthLifecycle(deps: AuthLifecycleDeps): void {
         }
         if (deps.usingSofia && subject !== session.user.id) {
           subject = session.user.id;
-          deps.clearSessionState();
-          deps.setLoading(true);
+          // El login explícito puede haber adoptado esta identidad mientras el
+          // observador ignoraba sus eventos. Renovarla no cambia al dueño.
+          if (!sameOwner) {
+            deps.clearSessionState();
+            deps.setLoading(true);
+          }
         }
         void Promise.resolve().then(() => run(signal, () => apply(session, signal)));
       });

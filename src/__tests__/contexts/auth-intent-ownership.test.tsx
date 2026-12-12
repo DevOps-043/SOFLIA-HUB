@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   liaRead: vi.fn(), liaOut: vi.fn(), publish: vi.fn(), createSso: vi.fn(), openSso: vi.fn(),
   exchangeSso: vi.fn(), completeSso: vi.fn(), consumeSso: vi.fn(), subscribeSso: vi.fn(),
   isOrb: vi.fn(),
+  refresh: vi.fn(),
   clearLocalProfile: vi.fn(),
   sdk: null as Session | null,
   event: null as ((event: string, value: Session | null) => void) | null,
@@ -21,7 +22,7 @@ vi.mock('../../lib/supabase', () => ({ supabase: {
   functions: { invoke: vi.fn() },
 } }));
 vi.mock('../../services/sofia-auth', () => ({ sofiaAuth: {
-  getSession: mocks.read, signInWithSofia: mocks.signIn, signOut: mocks.signOut,
+  getSession: mocks.read, refreshSession: mocks.refresh, signInWithSofia: mocks.signIn, signOut: mocks.signOut,
   clearLocalProfile: mocks.clearLocalProfile,
   fetchSofiaUserProfile: mocks.profile, onAuthStateChange: mocks.subscribe,
   completeSofiaSsoSession: mocks.completeSso,
@@ -84,6 +85,46 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('Ownership integrado de intenciones Auth', () => {
+  it('comparte la renovación de SOFIA y espera que main verifique la credencial', async () => {
+    const view = await mount();
+    await login(view);
+    const renewed = { ...session(), access_token: 'access-renovado', refresh_token: 'refresh-renovado' };
+    mocks.refresh.mockResolvedValue(renewed);
+    const verification = deferred<boolean>();
+    mocks.publish.mockClear();
+    mocks.publish.mockReturnValueOnce(verification.promise);
+    let recoveries!: [Promise<boolean>, Promise<boolean>];
+    act(() => { recoveries = [view.result.current.recoverSofiaSession(), view.result.current.recoverSofiaSession()]; });
+    await waitFor(() => expect(mocks.publish).toHaveBeenLastCalledWith(expect.objectContaining({
+      authenticated: true, userId: renewed.user.id, organizationId: 'org-a',
+      sofiaAccessToken: renewed.access_token, sofiaRefreshToken: renewed.refresh_token,
+    })));
+    await act(async () => { mocks.event?.('TOKEN_REFRESHED', renewed); });
+    expect(mocks.publish).toHaveBeenCalledOnce();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(recoveries[0]).toBe(recoveries[1]);
+    await act(async () => {
+      verification.resolve(true);
+      expect(await Promise.all(recoveries)).toEqual([true, true]);
+    });
+  });
+
+  it('descarta la renovación si el usuario cierra sesión mientras espera la respuesta', async () => {
+    const view = await mount();
+    await login(view);
+    const renewal = deferred<Session>();
+    mocks.refresh.mockReturnValueOnce(renewal.promise);
+    mocks.publish.mockClear();
+    let recovery!: Promise<boolean>;
+    act(() => { recovery = view.result.current.recoverSofiaSession(); });
+    await act(async () => {
+      await view.result.current.signOut();
+      renewal.resolve(session());
+      expect(await recovery).toBe(false);
+    });
+    expect(mocks.publish).not.toHaveBeenCalledWith(expect.objectContaining({ authenticated: true }));
+  });
+
   it('un login pendiente no restaura identidad después de pedir cierre', async () => {
     const pending = deferred<ReturnType<typeof reply>>();
     mocks.signIn.mockReturnValue(pending.promise);

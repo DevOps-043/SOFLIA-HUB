@@ -38,6 +38,7 @@ export interface AuthContextType {
   liaDegraded: boolean;
   liaStatusMessage: string | null;
   retryConversations: () => Promise<boolean>;
+  recoverSofiaSession: () => Promise<boolean>;
   /** El directorio de organizaciones/equipos no respondio; la sesion sigue viva. */
   sofiaContextDegraded: boolean;
   sofiaStatusMessage: string | null;

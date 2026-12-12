@@ -4,8 +4,10 @@ import { managementPageUrl } from '../../components/learning-live/agenda-model';
 import { LearningSessions } from '../../components/learning-live/LearningSessions';
 import { ToolsDropdownButton } from '../../adapters/desktop_ui/chat-ui/header/ToolsDropdownButton';
 import type { LiveCatalogResult } from '../../shared/learning-live-catalog';
-const mocks = vi.hoisted(() => ({ catalog: vi.fn() }));
+import { learningSessionRejected } from '../../shared/learning-live-session';
+const mocks = vi.hoisted(() => ({ catalog: vi.fn(), recoverSofiaSession: vi.fn(async () => false) }));
 vi.mock('../../services/learning-live-service', () => ({ learningLiveService: mocks }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ recoverSofiaSession: mocks.recoverSofiaSession }) }));
 const session = { id: '00000000-0000-4000-8000-000000000031', title: 'Mi próxima clase', description: '', starts_at: '2026-11-11T18:00:00Z', duration_minutes: 60, status: 'live' as const, session_type: 'meeting' as const, course_title: 'IA aplicada', instructor_name: 'Mariana' };
 const catalog = { version: 1 as const, user_id: '00000000-0000-4000-8000-000000000013', can_teach: false, total: 1, sessions: [session] };
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-11T17:00:00Z')); vi.clearAllMocks(); mocks.catalog.mockResolvedValue({ success: true, catalog }); });
@@ -30,6 +32,15 @@ describe('agenda de sesiones síncronas', () => {
     render(<LearningSessions organizationSlug="acme" onSelect={vi.fn()} onClose={vi.fn()} />);
     await screen.findByText('Learning sin conexión'); fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     await screen.findByText('Tu agenda está despejada'); expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('recupera una credencial rechazada y vuelve a cargar la misma agenda', async () => {
+    mocks.catalog.mockResolvedValueOnce(learningSessionRejected);
+    mocks.recoverSofiaSession.mockResolvedValueOnce(true);
+    render(<LearningSessions organizationSlug="acme" onSelect={vi.fn()} onClose={vi.fn()} />);
+    await screen.findByText(session.title);
+    expect(mocks.recoverSofiaSession).toHaveBeenCalledOnce();
+    expect(mocks.catalog.mock.calls).toEqual([[{ organization_slug: 'acme', page: 0, view: 'student' }],
+      [{ organization_slug: 'acme', page: 0, view: 'student' }]]);
   });
   it('pagina sin duplicar los resultados de la primera página', async () => {
     mocks.catalog.mockResolvedValueOnce({ success: true, catalog: { ...catalog, total: 21 } }).mockResolvedValueOnce({ success: true, catalog: { ...catalog, total: 21, sessions: [{ ...session, id: '00000000-0000-4000-8000-000000000032', title: 'Última clase' }] } });

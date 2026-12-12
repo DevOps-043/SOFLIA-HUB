@@ -1,8 +1,8 @@
-import type { LearningLiveSessionReference } from '../shared/learning-live-session';
-import { studioResponseSchema, type StudioCommand, type StudioResult, type studioOperationSchema } from '../shared/live-studio.contract';
+import type { HubStudioResult, LearningLiveSessionReference } from '../shared/learning-live-session';
+import { studioResponseSchema, type StudioCommand, type studioOperationSchema } from '../shared/live-studio.contract';
 import type { z } from 'zod';
 
-export async function studioOperation(reference: LearningLiveSessionReference, operation: z.infer<typeof studioOperationSchema>): Promise<StudioResult> {
+export async function studioOperation(reference: LearningLiveSessionReference, operation: z.infer<typeof studioOperationSchema>): Promise<HubStudioResult> {
   if (!window.learningLive?.studio) return { success: false, code: 'unavailable', error: 'Actualiza Hub y publica la API del estudio en Learning.' };
   try {
     const result = await window.learningLive.studio(reference, operation);
