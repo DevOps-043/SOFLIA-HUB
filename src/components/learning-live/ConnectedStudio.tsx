@@ -43,9 +43,16 @@ function StudioConnection({ reference, onClose, onBack, runtime }: ConnectedStud
   const zoom = useRef<StudioZoomHandle>(null);
   const alive = useRef(true);
   const joinGeneration = useRef({ value: 0 });
-  const academicClosed = ['ended','cancelled'].includes(runtime.snapshot?.session_status || '');
+  const requestPending = useRef(false);
+  const automaticAttempt = useRef<'scheduled' | 'open'>(undefined);
+  const sessionStatus = runtime.snapshot?.session_status;
+  const academicClosed = sessionStatus === 'ended' || sessionStatus === 'cancelled';
   const sessionClosed = useRef(academicClosed);
-  useLayoutEffect(() => { sessionClosed.current = academicClosed; }, [academicClosed]);
+  const currentStatus = useRef(sessionStatus);
+  useLayoutEffect(() => {
+    sessionClosed.current = academicClosed;
+    currentStatus.current = sessionStatus;
+  }, [academicClosed, sessionStatus]);
   const [programAudio,setProgramAudio]=useState<MediaStream|null>(null);
   useEffect(()=>{
     if(zoomConnected&&join?.provider==='zoom-video')void zoom.current?.setProgramAudio(programAudio).then(ok=>{if(!ok&&alive.current)setZoomError('No se confirmó el audio del programa. Desactívalo y vuelve a activarlo antes de compartir.');});
@@ -78,22 +85,58 @@ function StudioConnection({ reference, onClose, onBack, runtime }: ConnectedStud
     if (!sessionClosed.current) return;
     joinGeneration.current.value++;
     zoom.current?.command('leave'); stopMedia();
+    requestPending.current = false;
     setJoin(null); setConnected(false); setZoomPending(false); setShowRecordingNotice(false);
   }, [runtime.snapshot?.session_status, stopMedia]);
-  async function connectZoom(recordingNoticeAccepted = false) {
-    if (!authorized || sessionClosed.current || zoomPending || join) return;
+  const { organization_slug, session_id } = reference;
+  const connectZoom = useCallback(async (recordingNoticeAccepted = false) => {
+    if (!authorized || sessionClosed.current || requestPending.current || zoomPending || join) return;
     if (canManage && !recordingNoticeAccepted) {
       setShowRecordingNotice(true);
       return;
     }
     const generation = ++joinGeneration.current.value;
-    setZoomPending(true); setZoomError('');
-    const result = await studioOperation(reference, canManage
+    requestPending.current = true;
+    setZoomPending(true);
+    setZoomError('');
+    const result = await studioOperation({ organization_slug, session_id }, canManage
       ? { type: 'zoom', recording_notice_version: STUDIO_RECORDING_NOTICE_VERSION }
       : { type: 'zoom' });
     if (!alive.current || generation !== joinGeneration.current.value || sessionClosed.current) return;
-    if (!result.success || !result.zoom) { setZoomError(result.success ? 'Learning no devolvió acceso a la conexión audiovisual.' : result.error); setZoomPending(false); return; }
-    media.stop(); setJoin(result.zoom);
+
+    requestPending.current = false;
+    if (!result.success || !result.zoom) {
+      setZoomError(result.success ? 'Learning no devolvió acceso a la conexión audiovisual.' : result.error);
+      setZoomPending(false);
+      return;
+    }
+    if (!canManage && result.zoom.provider === 'zoom-video' && currentStatus.current === 'scheduled') {
+      setZoomPending(false);
+      return;
+    }
+    stopMedia();
+    setJoin(result.zoom);
+  }, [authorized, canManage, join, organization_slug, session_id, stopMedia, zoomPending]);
+
+  useEffect(() => {
+    const phase = sessionStatus === 'scheduled' ? 'scheduled' : 'open';
+    if (!authorized || canManage || academicClosed || zoomPending || join || automaticAttempt.current === phase) return;
+    // Aplaza la solicitud hasta que termine el montaje, también en StrictMode.
+    const timer = window.setTimeout(() => {
+      automaticAttempt.current = phase;
+      void connectZoom();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [academicClosed, authorized, canManage, connectZoom, join, sessionStatus, zoomPending]);
+
+  function retry() {
+    if (!canManage && zoomError && !zoomConnected) {
+      void connectZoom();
+      return;
+    }
+    setZoomError('');
+    if (!zoomConnected) setJoin(null);
+    void runtime.reconnect();
   }
   function leave(callback: () => void) { joinGeneration.current.value++; zoom.current?.command('leave'); media.stop(); callback(); }
   const snapshot = runtime.snapshot;
@@ -106,10 +149,10 @@ function StudioConnection({ reference, onClose, onBack, runtime }: ConnectedStud
     </header>
     <StudioLifecycleNotice status={snapshot.session_status} connected={false} busy={false} refresh={() => void runtime.refresh()} />
   </section>;
-  const zoomStage = join ? <StudioZoomFrame ref={zoom} join={join} participant={!snapshot.can_manage} onMedia={setZoomMedia} onShare={setZoomSharing} onVisual={setCallVisual} onRecording={setRecordingStatus} onControls={setCallControls} onDevices={setCallDeviceList} onRooms={setRoomsStatus} onCaption={setCaption} onStatus={(connected, error) => { if (sessionClosed.current) return; setConnected(connected); setZoomPending(false); if (!connected) { setJoin(null); setCallVisual(undefined); setRecordingStatus(null); setZoomSharing(false); setCallControls({camera:false,captions:false,captionsEnabled:false}); setCaption(null); setCallDeviceList(null); } if (error) setZoomError(error); }} /> : null;
-  return <StudioRuntimeContext.Provider value={{ ...runtime, snapshot, reference }}><StudioMediaContext.Provider value={{ ...media, configureProgramAudio:setProgramAudio,programAudioAvailable:join?.provider==='zoom-video',visitRoom,roomsStatus, zoomConnected, zoomPending, connectZoom: () => void connectZoom(), zoomStage, zoomMic: zoomMedia.mic, zoomCamera: zoomMedia.camera, zoomSharing, callVisual, recordingStatus, setCallView, startZoomShare: join?.provider === 'zoom-video' ? () => zoom.current?.command('start-share') : undefined, stopZoomShare: () => zoom.current?.command('stop-share'), muteZoom: () => zoom.current?.command('toggle-mic'), toggleZoomCamera: () => zoom.current?.command('toggle-camera'), callControls, callDevices:callDeviceList, refreshCallDevices, selectCallDevice:(choice)=>zoom.current?.command('select-device',choice), caption, setCaptions: (enabled) => { if (!enabled) setCaption(null); zoom.current?.command('captions', enabled); } }}><div className="studio-connected-root">
+  const zoomStage = join ? <StudioZoomFrame ref={zoom} join={join} participant={!snapshot.can_manage} onMedia={setZoomMedia} onShare={setZoomSharing} onVisual={setCallVisual} onRecording={setRecordingStatus} onControls={setCallControls} onDevices={setCallDeviceList} onRooms={setRoomsStatus} onCaption={setCaption} onStatus={(connected, error) => { if (sessionClosed.current) return; setConnected(connected); setZoomPending(false); if (!connected) { setJoin(null); setCallVisual(undefined); setRecordingStatus(null); setZoomSharing(false); setCallControls({camera:false,captions:false,captionsEnabled:false}); setCaption(null); setCallDeviceList(null); } if (error) setZoomError(error); else if (!connected && !snapshot.can_manage) setZoomError('Se interrumpió la transmisión de la clase.'); }} /> : null;
+  return <StudioRuntimeContext.Provider value={{ ...runtime, snapshot, reference }}><StudioMediaContext.Provider value={{ ...media, configureProgramAudio:setProgramAudio,programAudioAvailable:join?.provider==='zoom-video',visitRoom,roomsStatus, zoomConnected, zoomPending, connectZoom: () => void connectZoom(), zoomStage, zoomMic: zoomMedia.mic, zoomCamera: zoomMedia.camera, zoomSharing, callVisual, recordingStatus, setCallView, startZoomShare: join?.provider === 'zoom-video' ? () => zoom.current?.command('start-share') : undefined, stopZoomShare: () => zoom.current?.command('stop-share'), listenZoom: join?.provider === 'zoom-video' ? () => zoom.current?.command('listen') : undefined, muteZoom: () => zoom.current?.command('toggle-mic'), toggleZoomCamera: () => zoom.current?.command('toggle-camera'), callControls, callDevices:callDeviceList, refreshCallDevices, selectCallDevice:(choice)=>zoom.current?.command('select-device',choice), caption, setCaptions: (enabled) => { if (!enabled) setCaption(null); zoom.current?.command('captions', enabled); } }}><div className="studio-connected-root">
     <StudioLifecycleNotice status={snapshot.session_status} connected={zoomConnected} busy={runtime.busy} refresh={() => void runtime.refresh()} />
-    {visibleError && <div className="studio-runtime-error" role="alert">{visibleError}<button onClick={() => { setZoomError(''); if (!zoomConnected) setJoin(null); void runtime.reconnect(); }}>Reintentar</button></div>}
+    {visibleError && <div className="studio-runtime-error" role="alert">{visibleError}<button type="button" disabled={zoomPending} onClick={retry}>Reintentar</button></div>}
     {snapshot.can_manage&&snapshot.state.rooms.length>0&&zoomConnected&&<p role="status" className="studio-muted">{join?.provider!=='zoom-video'?'Las salas académicas están preparadas. Gestiona el audio y video desde la llamada.':roomsStatus?.reason==='assignment_revocation'?'Cierra y vuelve a abrir las salas para completar el retiro de asignaciones de audio y video.':roomsStatus?.status==='ready'?'Salas de audio y video preparadas.':roomsStatus?.status==='unavailable'?'Esta cuenta no tiene habilitadas las salas de audio y video.':roomsStatus?.missing?`Esperando la conexión audiovisual de ${roomsStatus.missing} participantes.`:'Preparando salas de audio y video…'}</p>}
     {snapshot.can_manage ? <InstructorStudio title={snapshot.title} instructorName={snapshot.state.members.find((member) => member.user_id === snapshot.user_id)?.name || 'Instructor'} onClose={() => leave(onClose)} onBack={() => leave(onBack)} /> : <ParticipantStudio onClose={() => leave(onClose)} onBack={() => leave(onBack)} />}
     {showRecordingNotice && snapshot.can_manage && <StudioRecordingNotice

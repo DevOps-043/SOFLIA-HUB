@@ -44,11 +44,12 @@ El sistema MUST distinguir captura local de conexión Zoom y liberar recursos al
 
 ### Requirement: Presentación de la sesión en Hub
 Hub MUST usar etiquetas de sesión sin nombres de proveedor en sus controles,
-ayudas y errores audiovisuales propios. MUST conservar ingreso explícito y
-sincronización autorizada, sin mostrar la conexión técnica Realtime en el panel.
-Los controles oficiales dentro del runtime externo conservan su implementación.
+ayudas y errores audiovisuales propios. MUST conservar ingreso explícito del
+instructor y automático del alumno, con sincronización autorizada y sin mostrar
+la conexión técnica Realtime en el panel. Los controles oficiales dentro del
+runtime externo conservan su implementación.
 
 #### Scenario: Instructor o participante abre el estudio
 - **WHEN** Learning confirma el acceso al aula
-- **THEN** se ofrece Conectar sesión o Unirme a la sesión según el rol, sin badge
-  Realtime ni textos propios de Hub que nombren al proveedor
+- **THEN** se ofrece Conectar sesión al instructor y se negocia automáticamente
+  la conexión del alumno sin activar sus dispositivos de captura

@@ -7,12 +7,16 @@
 .participant-stage { display: flex; flex-direction: column; flex: 1 1 0; position: relative; min-height: 150px; overflow: hidden; border: 1px solid var(--studio-border); border-radius: 12px; background: var(--studio-inset); }
 .participant-stage-content { flex: 1; display: flex; position: relative; min-height: 0; overflow: hidden; }
 .participant-stage-content > * { width: 100%; height: 100%; min-height: 0; }
-.participant-stage-content .studio-zoom-frame { min-height: 0; height: 100%; border-radius: 0; }
-.participant-stage-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; gap: 10px; }
+.participant-stage-content .studio-zoom-frame { display: block; min-height: 0; height: 100%; border-radius: 0; }
+.participant-stage-fallback { position: absolute; inset: 0; display: flex; background: var(--studio-inset); }
+.participant-stage-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 24px 16px 60px; text-align: center; gap: 10px; }
 .participant-stage-empty > svg { width: 30px; height: 30px; color: var(--studio-muted); }
 .participant-stage-empty h2 { margin: 0; font-size: 22px; font-weight: 550; letter-spacing: -.04em; }
 .participant-stage-empty p { margin: 0; font-size: 13px; color: var(--studio-muted); }
-.participant-stage-empty button { margin-top: 8px; padding: 8px 14px; border: 1px solid var(--studio-border); border-radius: 10px; font-size: 12px; background: var(--studio-surface); }
+.participant-stage-status { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 7px 11px; border-radius: 8px; background: var(--studio-surface); color: var(--studio-muted); font-size: 12px; text-align: center; }
+.participant-studio .participant-stage-listen { position: absolute; z-index: 2; bottom: 12px; left: 12px; display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--color-primary-val); color: var(--color-on-accent-val); }
+.participant-stage-listen svg { width: 15px; height: 15px; }
+.participant-stage-label { position: absolute; top: 10px; left: 10px; padding: 5px 8px; border-radius: 7px; background: var(--studio-surface); color: var(--color-text-main); font-size: 11px; pointer-events: none; }
 /* Se superponen solo iconos; el video conserva toda su altura. */
 .participant-stage-bar { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid var(--studio-border); border-radius: 10px; background: color-mix(in srgb,var(--studio-surface) 90%,transparent); opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity 150ms ease,transform 150ms ease; }
 .participant-stage:hover .participant-stage-bar, .participant-stage:focus-within .participant-stage-bar { opacity: 1; pointer-events: auto; transform: none; }

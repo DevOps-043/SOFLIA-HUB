@@ -32,13 +32,14 @@ export function ParticipantStudio({ onBack, onClose }: { onBack: () => void; onC
   const [practiceId,setPracticeId]=useState<string>();
   const [mobile,setMobile]=useState<'class'|'chat'>('class');
   const {state,user_id}=snapshot;
+  const participantCount = state.members.length;
   const current=state.members.find(member=>member.user_id===user_id)?.room_id;
   const room=state.rooms.find(item=>item.id===current);
   const roomPractice=room?state.room_activity?.practice_id??undefined:undefined;
   const roomView = useRoomView(layoutSize.width > 0 && layoutSize.width <= 760);
   const showRoomResources = !!room && roomView.activity && roomResources;
   return <section className={`instructor-studio participant-studio${room ? ' participant-has-room' : ` participant-show-${mobile}`}`} aria-label="Aula del participante">
-    <header className="studio-topbar participant-topbar"><div className="studio-session-heading"><button className="studio-icon-button" aria-label="Volver a mis sesiones" onClick={onBack}><LiveIcon name="back"/></button><span className="studio-brand-mark"><LiveIcon name="book"/></span><div><span>SOFLIA LEARNING <i>/</i> MI CLASE</span><h1 title={snapshot.title}>{snapshot.title}</h1></div></div><div className="participant-session-status"><span><LiveIcon name="users"/>{state.members.length} participantes</span></div></header>
+    <header className="studio-topbar participant-topbar"><div className="studio-session-heading"><button className="studio-icon-button" aria-label="Volver a mis sesiones" onClick={onBack}><LiveIcon name="back"/></button><span className="studio-brand-mark"><LiveIcon name="book"/></span><div><span>SOFLIA LEARNING <i>/</i> MI CLASE</span><h1 title={snapshot.title}>{snapshot.title}</h1></div></div><div className="participant-session-status"><span><LiveIcon name="users"/>{participantCount} {participantCount === 1 ? 'participante' : 'participantes'}</span></div></header>
     {room ? <RoomViewControls {...roomView} /> : <nav className="participant-mobile-tabs" aria-label="Vistas del aula"><button aria-pressed={mobile==='class'} onClick={()=>setMobile('class')}><LiveIcon name="video"/>Clase</button><button aria-pressed={mobile==='chat'} onClick={()=>setMobile('chat')}><LiveIcon name="chat"/>Conversaciones</button></nav>}
     <div ref={layoutRef} className="participant-layout participant-resizable-layout studio-resizable-region"
       data-room-view={room ? roomView.view : undefined} data-room-expanded={!!room && roomView.expanded ? true : undefined}

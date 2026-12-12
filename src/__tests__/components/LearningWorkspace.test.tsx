@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LearningWorkspace } from '../../components/learning-live/LearningWorkspace';
 import { emptyStudioState } from '../../shared/live-studio-domain';
@@ -44,12 +44,11 @@ describe('acceso al estudio conectado', () => {
     render(<LearningWorkspace reference={reference} onBackToSessions={vi.fn()} onClose={vi.fn()} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Acceso no disponible'); fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('region', { name: 'Aula del participante' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Conectar transmisión' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Conectar transmisión' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Realtime|Zoom|Permitir ver después/)).not.toBeInTheDocument();
     expect(screen.queryByText('Acceso no disponible')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Estudio del instructor' })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Moderar chat' })).not.toBeInTheDocument();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Conectar transmisión' })); });
-    expect(studio).toHaveBeenCalledWith(reference, { type: 'zoom' });
+    await waitFor(() => expect(studio).toHaveBeenCalledWith(reference, { type: 'zoom' }));
     expect(screen.queryByRole('dialog', { name: 'Aviso de privacidad de la grabación' })).not.toBeInTheDocument();
   });
   it('exige aceptar el aviso de grabación antes de solicitar acceso como instructor', async () => {

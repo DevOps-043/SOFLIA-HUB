@@ -18,7 +18,24 @@ window.learningLive = {
     return { success: true };
   },
   unwatchStudio: async () => { events?.close(); events = null; },
-  workspace: async () => { throw new Error('No se usa el aula anterior en esta prueba'); },
+  workspace: async (ref, operation) => {
+    if (actor !== 'alumno' || operation.type !== 'snapshot' ||
+        ref.organization_slug !== reference.organization_slug || ref.session_id !== reference.session_id) {
+      return { success: false, code: 'access_denied', error: 'Acceso de prueba no disponible.' };
+    }
+    const result = await window.learningLive?.studio?.(ref, { type: 'snapshot' });
+    const snapshot = result?.success ? result.snapshot : undefined;
+    if (!snapshot || snapshot.can_manage) return { success: false, code: 'access_denied', error: 'Identidad de prueba no disponible.' };
+
+    return { success: true, snapshot: {
+      version: 1, user_id: snapshot.user_id, can_manage: false, is_admin: false,
+      session: { id: snapshot.session_id, title: snapshot.title, description: '', status: 'live', starts_at: snapshot.server_time, session_type: 'meeting' },
+      settings: { rules: 'Ayuda privada de prueba', faq: [] },
+      policy: { version: 1, ai_enabled: true, telemetry_enabled: false, retention_days: 1 },
+      consent: { policy_version: 1, ai_enabled: true, telemetry_enabled: false, updated_at: snapshot.server_time },
+      audit: [], skills: [], posts: [], pulses: [],
+    } };
+  },
   open: async () => ({ success: false, error: 'Usa Learning para el acceso real' }),
   getPending: async () => null, onRequested: () => () => {},
 };

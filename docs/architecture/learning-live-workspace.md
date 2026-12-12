@@ -250,9 +250,20 @@ En contenedores estrechos se alternan Clase y Conversaciones sin desmontar borra
 El asa de la barra permite moverla dentro del área de clase y contraer sus acciones.
 Pointer capture mantiene el arrastre; umbral de movimiento evita confundir clic
 con arrastre, y ResizeObserver ajusta límites. Flechas/Escape ofrecen alternativa
-de teclado. La conexión explícita vive como icono sobre el escenario; sus iconos
-son overlays revelados por hover/foco y permanecen visibles en equipos sin hover.
+de teclado. Cuando Academy confirma que el alumno puede abrir el aula, Hub
+solicita la conexión sin otro botón. Si Video SDK sigue programado, el escenario
+espera la confirmación de inicio y solicita un acceso vigente al recibirla.
+Los controles de pantalla completa y subtítulos aparecen al pasar el cursor o
+enfocarlos y se mantienen visibles en equipos táctiles.
 Ocultar o mover controles no cambia dispositivos ni conexión.
+
+En Video SDK, el receptor consulta quién ya comparte pantalla al ingresar,
+reconectar o cambiar de sala. Los cambios posteriores llegan por el evento
+de pantalla compartida. El escenario distingue «Pantalla compartida» de
+«Material de la sesión» y conserva el iframe mientras cambia entre espera,
+contenido y cámara. Al ingresar a Video SDK se intenta reproducir solo por el
+altavoz. «Escuchar la clase» permite iniciarlo si el navegador bloquea la
+reproducción automática. La cámara y el micrófono requieren sus propios controles.
 Los tamaños de paneles son estado visual de cada vista, con un separador común
 accesible (`StudioResizeHandle`) y medición acotada por `ResizeObserver`. El alumno
 ajusta chat y altura de actividades; el instructor ajusta ambos laterales y el

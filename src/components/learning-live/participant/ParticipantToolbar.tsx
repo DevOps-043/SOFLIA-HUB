@@ -23,7 +23,7 @@ export function ParticipantToolbar({onClose}:{onClose:()=>void}) {
     setNotice(ok?'Enviado al chat de tu grupo.':'No se pudo enviar. Revisa los permisos del chat.');setReactions(false);
   }
   function toggle(kind:'mic'|'camera') {
-    if(!media.zoomConnected){setNotice('Conecta la transmisión antes de activar tus dispositivos.');return;}
+    if(!media.zoomConnected){setNotice('Podrás activar tus dispositivos cuando se conecte la transmisión.');return;}
     if(kind==='mic') media.muteZoom();
     else if(media.callControls?.camera)media.toggleZoomCamera?.();
     else setNotice('Activa la cámara desde los controles de la llamada. El instructor puede restringir su uso.');

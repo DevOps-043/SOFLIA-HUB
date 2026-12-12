@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { keepConfirmedSessionStatus } from '../../shared/studio-session-status';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -79,6 +80,36 @@ it('un fallo al autorizar no muestra conexión o confirmación exitosa',async()=
   render(workspace());await authorize();expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar.');
   expect(screen.queryByRole('button',{name:'SDK conectado'})).not.toBeInTheDocument();
   expect(screen.queryByText(/Inicio confirmado/)).not.toBeInTheDocument();
+});
+
+it('ingresa una sola vez como alumno en vivo, incluso con StrictMode', async () => {
+  mocks.runtime = { ...mocks.runtime, snapshot: { ...snapshot, can_manage: false, session_status: 'live' } };
+  const view = render(<StrictMode>{workspace()}</StrictMode>);
+  expect(await screen.findByRole('button', { name: 'SDK conectado' })).toBeInTheDocument();
+  view.rerender(<StrictMode>{workspace()}</StrictMode>);
+  expect(mocks.operation).toHaveBeenCalledExactlyOnceWith(reference, { type: 'zoom' });
+  expect(screen.queryByRole('button', { name: 'Conectar transmisión' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+it('espera a que Academy confirme Video SDK en vivo antes de abrir el iframe', async () => {
+  mocks.runtime = { ...mocks.runtime, snapshot: { ...snapshot, can_manage: false } };
+  const view = render(workspace());
+  await waitFor(() => expect(mocks.operation).toHaveBeenCalledOnce());
+  expect(await screen.findByText('Esperando el inicio de la clase')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'SDK conectado' })).not.toBeInTheDocument();
+  mocks.runtime = { ...mocks.runtime, snapshot: { ...snapshot, can_manage: false, session_status: 'live' } };
+  view.rerender(workspace());
+  expect(await screen.findByRole('button', { name: 'SDK conectado' })).toBeInTheDocument();
+  expect(mocks.operation).toHaveBeenCalledTimes(2);
+});
+it('reintenta un ingreso de alumno fallido a través del aviso', async () => {
+  mocks.runtime = { ...mocks.runtime, snapshot: { ...snapshot, can_manage: false, session_status: 'live' } };
+  mocks.operation.mockResolvedValueOnce({ success: false, code: 'unavailable', error: 'Conexión interrumpida.' });
+  render(workspace());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Conexión interrumpida.');
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(await screen.findByRole('button', { name: 'SDK conectado' })).toBeInTheDocument();
+  expect(mocks.operation).toHaveBeenCalledTimes(2);
 });
 
 it('una respuesta tardía no revierte live ni reabre un estado terminal del mismo actor',()=>{
