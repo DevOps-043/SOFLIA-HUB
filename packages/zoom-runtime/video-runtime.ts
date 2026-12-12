@@ -45,28 +45,17 @@ export function start(initial: MessageEvent) {
   previous.textContent = 'Anterior'; next.textContent = 'Siguiente'; pageLabel.setAttribute('role', 'status');
   paging.append(previous, pageLabel, next);
   const share = document.createElement('video-player-container'); share.className = 'video-share'; share.hidden = true;
-  const preview = document.createElement('video');
-  preview.className = 'share-preview'; preview.hidden = true;
-  preview.muted = true; preview.autoplay = true; preview.playsInline = true;
-  preview.setAttribute('aria-label', 'Vista en vivo de la pantalla compartida');
   let sdkPreview: HTMLVideoElement | HTMLCanvasElement;
-  const monitorNotice = document.createElement('p');
-  monitorNotice.className = 'share-monitor-notice'; monitorNotice.hidden = true; monitorNotice.setAttribute('role', 'status');
-  monitorNotice.textContent = 'Compartiendo tu pantalla completa. La vista previa se pausa para no repetir la imagen ni retrasar la transmisión.';
-  root.append(share, preview, monitorNotice, grid);
-  const sharing = manageZoomSharing(navigator.mediaDevices, (active, capture) => {
+  // Como Zoom y Meet, quien comparte no ve su propia captura: mostrarla dentro de la
+  // pantalla compartida crea un espejo infinito que además obliga a recodificar cada cuadro.
+  const sharingNotice = document.createElement('p');
+  sharingNotice.className = 'share-monitor-notice'; sharingNotice.hidden = true; sharingNotice.setAttribute('role', 'status');
+  sharingNotice.textContent = 'Estás compartiendo tu pantalla. Tu grupo la ve con normalidad.';
+  root.append(share, sharingNotice, grid);
+  const sharing = manageZoomSharing(navigator.mediaDevices, (active) => {
     shared = active;
     root.classList.toggle('has-local-share', active);
-    // Ver la pantalla completa dentro de sí misma crea un espejo infinito: cada cuadro
-    // cambia por completo y el codificador acumula retraso. Ventanas y pestañas sí se previsualizan.
-    let surface: string | undefined;
-    try { surface = (capture?.getVideoTracks()[0]?.getSettings?.() as { displaySurface?: string } | undefined)?.displaySurface; } catch { surface = undefined; }
-    const mirror = active && surface === 'monitor';
-    monitorNotice.hidden = !mirror;
-    preview.hidden = !active || mirror;
-    preview.srcObject = active && !mirror ? capture ?? null : null;
-    if (active && !mirror) void preview.play().catch(() => { /* El video silenciado también intenta reproducirse por autoplay. */ });
-    else preview.pause();
+    sharingNotice.hidden = !active;
     emit('sharing', active);
   }, programAudio.ready);
   function failure(connect = false) {
@@ -342,6 +331,13 @@ export function start(initial: MessageEvent) {
     emit('recording', value);
   });
   client.on('passively-stop-share', () => { if (shared) sharing.stop(); });
+  let lastShareStats = 0;
+  client.on('share-statistic-data-change', (payload: { data?: { encoding?: boolean; width?: number; height?: number; fps?: number } }) => {
+    const data = payload?.data, now = Date.now();
+    if (!data || disposed || now - lastShareStats < 2000) return;
+    lastShareStats = now;
+    emit('share-stats', { encoding: !!data.encoding, width: Math.max(0, Math.min(8192, Math.round(data.width ?? 0))), height: Math.max(0, Math.min(8192, Math.round(data.height ?? 0))), fps: Math.max(0, Math.min(240, Number(data.fps) || 0)), isolated: self.crossOriginIsolated === true });
+  });
   client.on('active-share-change', event => {
     if (!joined || disposed || event.userId === client.getCurrentUserInfo()?.userId) return;
     const scope = currentRoom();
@@ -359,6 +355,9 @@ export function start(initial: MessageEvent) {
       joined = true; stream = client.getMediaStream();
       devices=callDevices(stream,()=>({audio,camera,speaker:audio||speakerOnly}),checked);
       signals.ready(stream);
+      // Mide la calidad real de la pantalla para mostrarla y diagnosticar sin suposiciones.
+      try { void Promise.resolve(stream.subscribeShareStatisticData?.({ encode: true, decode: true })).catch(() => undefined); }
+      catch { /* Las estadísticas son informativas. */ }
       if (disposed) return;
       sdkPreview = document.createElement(stream.isStartShareScreenWithVideoElement() ? 'video' : 'canvas');
       sdkPreview.className = 'sdk-share-preview';

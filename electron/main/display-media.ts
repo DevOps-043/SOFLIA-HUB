@@ -3,6 +3,16 @@ import { pickDisplayMediaSource } from '../integrated-browser/display-media-pick
 import { configureStudioCapture, resolveStudioCapture } from '../studio-capture';
 import { configureStudioOutput, resolveStudioOutput } from '../studio-output';
 
+/** Solo el runtime audiovisual local (compatible o de alta calidad) puede pedir captura desde un subframe. */
+export function isStudioSdkFrame(frameUrl: string, topUrl: string): boolean {
+  try {
+    const url = new URL(frameUrl); const root = new URL(topUrl);
+    const sdk = url.protocol === 'soflia-zoom:' && url.host === 'meeting' && (url.pathname === '/index.html' || url.pathname === '/hq/index.html');
+    const local = url.protocol === root.protocol && url.host === root.host && /\/(?:packages\/zoom-runtime|zoom-runtime)\/index\.html$/.test(url.pathname);
+    return sdk || local;
+  } catch { return false; }
+}
+
 let owner: BrowserWindow | null = null;
 let loopback = false;
 let selecting = false;
@@ -21,12 +31,7 @@ function install() {
     // Solo renderer principal o runtime SDK local, nunca una página web remota.
     const top = win.webContents.mainFrame;
     if (request.frame !== top) {
-      try {
-        const url = new URL(request.frame.url); const root = new URL(top.url);
-        const sdk = url.protocol === 'soflia-zoom:' && url.host === 'meeting' && url.pathname === '/index.html';
-        const local = url.protocol === root.protocol && url.host === root.host && /\/(?:packages\/zoom-runtime|zoom-runtime)\/index\.html$/.test(url.pathname);
-        if (!sdk && !local) { callback({}); return; }
-      } catch { callback({}); return; }
+      if (!isStudioSdkFrame(request.frame.url, top.url)) { callback({}); return; }
     }
     try {
       if (request.frame !== top) {

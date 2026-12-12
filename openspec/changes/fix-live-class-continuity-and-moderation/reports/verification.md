@@ -88,6 +88,41 @@ con una captura de Chrome sin interfaz a 1560 × 900 sobre la fixture local.
   - reintento de suscripción;
   - verificación reintentada del tutor.
 
+## Cuarta ronda: calidad de la pantalla compartida
+
+- En `js_media.min.js` de Video SDK 2.6.0:
+  - `isSupportVideoShareSend()` devuelve falso sin `SharedArrayBuffer`.
+  - `isSupportSendVideoShareFullHD` exige además `hardwareConcurrency >= 8` y el
+    bit `SEND_1080P_VIDEO_SHARE`.
+  - El control de suscripción es `High_End` solo con `SharedArrayBuffer`.
+  - Esto explica por qué la cámara es fluida y la pantalla no.
+- El código fuente de WebRTC (`pc/sdp_offer_answer.cc`) solo registra la
+  colisión de payload type. Devuelve error únicamente con el experimento
+  `WebRTC-SdpBundlePayloadTypeCollisionCheck`, que no está activo por omisión.
+- La prueba nativa `smoke-zoom-runtime.mjs` exige ahora estos valores, y todos
+  se cumplieron:
+
+  | Variable | Valor esperado y obtenido |
+  | --- | --- |
+  | `COMPATIBLE_ISOLATED` | `false` |
+  | `HQ_ISOLATED` | `true` |
+  | `HQ_SAB` | `true` |
+  | `HQ_WEBGPU` | `false` |
+  | `HQ_ASSETS` | `true` |
+  | `TOP_ISOLATED` | `false` |
+- Sin credenciales de Video SDK locales no se pudo verificar que ocultar WebGPU
+  evite el video en negro. Por eso existe el modo «Compatible» y el indicador
+  de resolución y fps.
+
+## Quinta ronda: sin efecto espejo
+
+- El aviso de pantalla completa dependía de `displaySurface === 'monitor'`, y
+  Electron puede no reportarlo para las fuentes elegidas por el selector nativo.
+  Ahora la captura local nunca se reproduce en el iframe.
+- La vista previa del instructor muestra una tarjeta mientras comparte, como en
+  Zoom y Meet. Pruebas: el runtime no reproduce la captura en ningún video
+  visible; la tarjeta ofrece «Dejar de compartir» y «Ver participantes».
+
 ## Pendiente
 
 - No se ejecutó `npm run verify:pr`.

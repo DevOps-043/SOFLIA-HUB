@@ -3,6 +3,7 @@ import SelectDropdown from '../../ui/SelectDropdown';
 import { StudioDialog } from './StudioDialog';
 import { useStudioMediaRuntime } from './StudioMediaContext';
 import { StudioCallDeviceSettings } from './StudioCallDeviceSettings';
+import { StudioVideoQualitySetting } from './StudioVideoQualitySetting';
 
 export function StudioAudioSettings({ onClose }: { onClose: () => void }) {
   const media = useStudioMediaRuntime()!;
@@ -20,7 +21,7 @@ export function StudioAudioSettings({ onClose }: { onClose: () => void }) {
     return () => { window.clearInterval(timer); source.disconnect(); void context.close(); };
   }, [media.mic]);
   useEffect(() => () => { void tone.current?.close(); }, []);
-  if(media.zoomStage)return <StudioDialog title="Configuración de audio" onClose={onClose}><StudioCallDeviceSettings/></StudioDialog>;
+  if(media.zoomStage)return <StudioDialog title="Configuración de la llamada" onClose={onClose}><StudioCallDeviceSettings/><StudioVideoQualitySetting/></StudioDialog>;
   const options = (kind: MediaDeviceKind) => [{ value: 'default', label: 'Predeterminado del sistema' }, ...media.devices.filter((device) => device.kind === kind && device.deviceId !== 'default').map((device, index) => ({ value: device.deviceId, label: device.label || `Dispositivo ${index + 1} · autoriza acceso para ver su nombre` }))];
   async function testOutput() {
     try {

@@ -369,16 +369,39 @@ pantalla completa del escenario.
 
 ### Rendimiento de la pantalla compartida
 
-El iframe de la llamada no se aísla. Con `Document-Isolation-Policy`, Video
-SDK obtenía `SharedArrayBuffer` solo en ese documento. En una sesión real, el
-video del instructor llegó en negro al participante, así que se retiró.
-La captura se limita a 1080p, 15 fps ideales y 30 máximos, con prioridad de
-nitidez. Así, un monitor 2K o 4K no satura el codificador. Al compartir la
-pantalla completa, el instructor no ve una vista previa de su propia captura.
-Esa vista generaba un espejo infinito que cambiaba cada cuadro y acumulaba
-retraso. Ventanas y pestañas conservan la vista previa. Las señales de la
-llamada reintentan hasta cuatro veces mientras se conecta el canal de comandos.
-Sobre el escenario del instructor aparecen las manos levantadas con «Dar la palabra».
+El código de Video SDK 2.6.0 (`js_media.min.js`) muestra por qué la cámara era
+fluida y la pantalla no. Envía pantalla por su ruta de video solo si
+`isSupportVideoShareSend()`, que exige `SharedArrayBuffer`. 1080p exige además
+8 núcleos y un permiso de la cuenta. Sin él usa la pantalla normal con
+resolución limitada (`isSupportLimitResolutionNormalSharing`). El receptor
+también se suscribe en `Low_End`.
+
+Por eso existe la variante de alta calidad, predeterminada, en
+`soflia-zoom://meeting/hq/index.html`. Solo ese documento recibe
+`Document-Isolation-Policy: isolate-and-credentialless` y oculta `navigator.gpu`
+al SDK para forzar el render WebGL. El primer intento de aislamiento, con WebGPU
+disponible, dejó una cámara en negro. Si vuelve a ocurrir, cada persona puede
+elegir «Compatible» en «Configuración de la llamada»; el iframe se vuelve a
+montar y reingresa. La etiqueta de la pantalla compartida muestra la resolución
+y los fps medidos por `share-statistic-data-change`. Así se puede comprobar la
+mejora en una sesión real.
+
+La captura se limita a 1080p y 30 fps, con prioridad de nitidez. Así, un
+monitor 2K o 4K no satura el codificador. El aviso de WebRTC `Bundled payload
+type collision` es solo un registro: Chromium acepta la negociación salvo que
+se active `WebRTC-SdpBundlePayloadTypeCollisionCheck`.
+
+Como en Zoom y Meet, quien comparte nunca ve su propia captura, sea pantalla,
+ventana o pestaña. El iframe no la reproduce y muestra «Estás compartiendo tu
+pantalla». En las vistas Pantalla y Combinada, la vista previa del instructor
+muestra una tarjeta con la resolución enviada, «Ver participantes» y «Dejar de
+compartir». La tarjeta cubre el monitor sin detenerlo: el canvas de la salida
+sigue emitiendo. Así se evita el espejo infinito, que además cambiaba cada
+cuadro y acumulaba retraso.
+
+Las señales de la llamada reintentan hasta cuatro veces mientras se conecta el
+canal de comandos. Sobre el escenario del instructor aparecen las manos
+levantadas con «Dar la palabra».
 Con Realtime conectado se conserva una lectura de respaldo cada 20 s.
 
 ### Galería de participantes y chat sin retraso

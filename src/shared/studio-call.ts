@@ -58,6 +58,15 @@ export const studioRoomsStatusSchema=z.object({status:z.enum(['ready','waiting',
 export type StudioRoomsStatus=z.infer<typeof studioRoomsStatusSchema>;
 export const studioCaptionSchema = z.object({ text: z.string().max(2000), speaker: z.string().max(160) }).strict();
 export type StudioCaption = z.infer<typeof studioCaptionSchema>;
+/** Calidad real de la pantalla compartida medida por el proveedor (envío o recepción). */
+export const studioShareStatsSchema = z.object({
+  encoding: z.boolean(), width: z.number().int().min(0).max(8192), height: z.number().int().min(0).max(8192),
+  fps: z.number().min(0).max(240), isolated: z.boolean(),
+}).strict();
+export type StudioShareStats = z.infer<typeof studioShareStatsSchema>;
+/** `high` aísla el iframe para habilitar la ruta de video del SDK; `compatible` es la anterior. */
+export const studioVideoQualitySchema = z.enum(['high', 'compatible']);
+export type StudioVideoQuality = z.infer<typeof studioVideoQualitySchema>;
 const device=z.object({id:z.string().min(1).max(512),label:z.string().max(160)}).strict();
 export const studioCallDevicesSchema=z.object({
   microphones:z.array(device).max(50),speakers:z.array(device).max(50),cameras:z.array(device).max(50),

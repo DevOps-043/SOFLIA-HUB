@@ -24,6 +24,8 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
   const showFallback = !showCall || !media.zoomConnected || (!peopleView && !!visual && !visual.cameras && !visual.remoteShare);
   const showScene = !roomId && showFallback && !!scene;
   const sharing = media.zoomConnected && showCall && visual?.remoteShare && !peopleView;
+  const stats = media.shareStats;
+  const receivedStats = stats && !stats.encoding && stats.width ? `${stats.width}×${stats.height} · ${Math.round(stats.fps)} fps` : '';
   const connectionNotice = media.zoomPending ? 'Conectando con la transmisión…' :
     !media.zoomConnected && snapshot.session_status === 'scheduled' ? 'Esperando el inicio de la clase' : '';
   const showEmpty = !roomId && showFallback && !scene;
@@ -56,7 +58,7 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
           </div>}
       </div>}
     </div>
-    {(sharing || showScene || peopleView) && <span className="participant-stage-label">{peopleView ? 'Participantes' : sharing ? 'Pantalla compartida' : 'Material de la sesión'}</span>}
+    {(sharing || showScene || peopleView) && <span className="participant-stage-label">{peopleView ? 'Participantes' : sharing ? `Pantalla compartida${receivedStats ? ` · ${receivedStats}` : ''}` : 'Material de la sesión'}</span>}
     {connectionNotice && !showEmpty && <span className="participant-stage-status" role="status">{connectionNotice}</span>}
     {media.zoomConnected && stageVisible && media.listenZoom && media.callControls?.listening === false &&
       <button type="button" className="participant-stage-listen" onClick={media.listenZoom}>

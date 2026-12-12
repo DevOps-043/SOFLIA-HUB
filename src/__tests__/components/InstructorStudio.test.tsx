@@ -157,3 +157,18 @@ describe('reloj local de actividades', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+describe('compartir sin efecto espejo',()=>{
+  it('cubre la vista previa mientras se comparte y permite ver participantes o detener',()=>{
+    const stopZoomShare=vi.fn(),setCallView=vi.fn();
+    const media={programAudioAvailable:true,zoomConnected:true,zoomSharing:true,zoomStage:<iframe title="Sesión audiovisual integrada"/>,callVisual:{cameras:true,remoteShare:false},callControls:{camera:true,captions:false,captionsEnabled:false},shareStats:{encoding:true,width:1920,height:1080,fps:23.7,isolated:true},stopZoomShare,setCallView} as unknown as StudioMediaRuntime;
+    render(<StudioMediaContext.Provider value={media}><InstructorStudio examples={examples} onBack={vi.fn()} onClose={vi.fn()}/></StudioMediaContext.Provider>);
+    const monitor=screen.getByRole('region',{name:'Escenario seleccionado'});
+    const cover=within(monitor).getByText('Estás compartiendo tu pantalla').closest('[role="status"]')!;
+    expect(cover).toHaveTextContent('Enviando 1920×1080 · 24 fps');expect(within(monitor).queryByText('EN SESIÓN')).not.toBeInTheDocument();
+    fireEvent.click(within(cover as HTMLElement).getByRole('button',{name:'Dejar de compartir'}));expect(stopZoomShare).toHaveBeenCalledOnce();
+    fireEvent.click(within(cover as HTMLElement).getByRole('button',{name:'Ver participantes'}));
+    expect(within(monitor).queryByText('Estás compartiendo tu pantalla')).not.toBeInTheDocument();
+    expect(setCallView).toHaveBeenLastCalledWith('gallery');
+  });
+});
+

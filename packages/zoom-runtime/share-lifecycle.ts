@@ -1,8 +1,8 @@
 /**
  * Límite de captura: una pantalla 2K/4K a resolución nativa satura el codificador
- * y retrasa lo que ve el grupo. 1080p a 15 fps conserva texto legible.
+ * y retrasa lo que ve el grupo. La cadencia la decide el SDK, hasta 30 fps.
  */
-export const SHARE_CAPTURE_LIMITS: MediaTrackConstraints = { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 15, max: 30 } };
+export const SHARE_CAPTURE_LIMITS: MediaTrackConstraints = { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 30 } };
 async function limitCapture(stream: MediaStream) {
   await Promise.all(stream.getVideoTracks().map(async (track) => {
     // «detail» prioriza nitidez de texto y láminas sobre cuadros por segundo.

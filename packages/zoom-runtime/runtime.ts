@@ -1,4 +1,10 @@
 import { zoomJoinSchema } from '../../src/shared/live-studio.contract';
+// En el documento aislado se fuerza el render WebGL: el render WebGPU de Video SDK
+// dejó cámaras en negro dentro del iframe de Electron.
+if (self.crossOriginIsolated && 'gpu' in Navigator.prototype) {
+  try { Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined }); }
+  catch { /* Si no se puede ocultar, el SDK conserva su selección. */ }
+}
 const nonce = location.hash.slice(1);
 let loading = false, disposed = false;
 window.addEventListener('pagehide', () => { disposed = true; });

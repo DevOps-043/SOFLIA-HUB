@@ -234,3 +234,9 @@ describe('galería de participantes del alumno',()=>{
     expect(screen.getByRole('status')).toHaveTextContent('cuando se conecte la transmisión');
   });
 });
+describe('calidad de la pantalla compartida',()=>{
+  it('muestra la resolución y cadencia recibidas junto a la pantalla compartida',()=>{
+    media.zoomConnected=true;media.zoomStage=<div/>;media.callVisual={cameras:false,remoteShare:true,roomId:null};media.shareStats={encoding:false,width:1920,height:1080,fps:24.6,isolated:true};
+    open();expect(screen.getByText('Pantalla compartida · 1920×1080 · 25 fps')).toBeInTheDocument();
+  });
+});

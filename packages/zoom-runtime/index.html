@@ -3,7 +3,7 @@ html,body,#meeting{margin:0;width:100%;min-height:100%;background:#10161c;color:
 .video-session{box-sizing:border-box}
 .sdk-share-preview{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
 .has-local-share .video-share{display:none}
-.video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.video-tile{position:relative;min-height:150px;aspect-ratio:16/9;background:#19272f;border-radius:8px;overflow:hidden}.video-tile video-player{width:100%;height:100%}.video-tile span{position:absolute;bottom:4px;left:6px;background:#10161ccc;padding:4px}.video-share{display:block;height:55vh}.video-share video-player{width:100%;height:100%}.share-preview{width:100%;max-height:45vh;object-fit:contain}.video-participants{max-height:85px;overflow:auto;color:#bbcbd4}
+.video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.video-tile{position:relative;min-height:150px;aspect-ratio:16/9;background:#19272f;border-radius:8px;overflow:hidden}.video-tile video-player{width:100%;height:100%}.video-tile span{position:absolute;bottom:4px;left:6px;background:#10161ccc;padding:4px}.video-share{display:block;height:55vh}.video-share video-player{width:100%;height:100%}.video-participants{max-height:85px;overflow:auto;color:#bbcbd4}
 .participant-presentation{height:100vh;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);padding:0;position:relative;overflow:hidden}
 .participant-presentation>*{grid-area:1/1;min-width:0;min-height:0}
 .participant-presentation .video-grid{padding:8px;grid-auto-rows:minmax(0,1fr);align-content:stretch}
@@ -20,13 +20,13 @@ html,body,#meeting{margin:0;width:100%;min-height:100%;background:#10161c;color:
 .instructor-presentation .video-tile span{font-size:clamp(8px,4vw,12px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:90%}
 .share-monitor-notice{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:16px;text-align:center;font-size:13px;line-height:1.5;color:#d7e3ea;background:#10161c}
 .instructor-presentation[data-view="camera"] .share-monitor-notice{display:none}
-.instructor-presentation .video-share,.instructor-presentation .share-preview{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
+.instructor-presentation .video-share{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}
 .instructor-presentation:is(.has-remote-share,.has-local-share) .video-grid{position:absolute;right:6px;bottom:6px;width:24%;height:24%;display:block;overflow:hidden;z-index:1}
 .instructor-presentation:is(.has-remote-share,.has-local-share) .video-tile:not(:first-child){display:none}
-.instructor-presentation[data-view="screen"] .video-grid,.instructor-presentation[data-view="camera"] .video-share,.instructor-presentation[data-view="camera"] .share-preview{display:none}
+.instructor-presentation[data-view="screen"] .video-grid,.instructor-presentation[data-view="camera"] .video-share{display:none}
 .instructor-presentation:is(.has-remote-share,.has-local-share)[data-view="camera"] .video-grid{position:static;display:grid;width:100%;height:100%}
 .instructor-presentation:is(.has-remote-share,.has-local-share)[data-view="camera"] .video-tile{display:block}
-.video-session[data-view="gallery"]:not(.room-presentation) :is(.video-share,.share-preview,.share-monitor-notice,.sdk-share-preview){display:none}
+.video-session[data-view="gallery"]:not(.room-presentation) :is(.video-share,.share-monitor-notice,.sdk-share-preview){display:none}
 .participant-presentation[data-view="gallery"]:not(.room-presentation) .video-grid{align-self:stretch;justify-self:stretch;width:auto;height:auto;margin:0;padding:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));grid-auto-rows:minmax(96px,1fr);gap:8px;border-radius:0;box-shadow:none;overflow:auto}
 .instructor-presentation[data-view="gallery"]:not(.room-presentation) .video-grid{position:static;display:grid;width:100%;height:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));grid-auto-rows:minmax(0,1fr);gap:4px}
 .video-session[data-view="gallery"]:not(.room-presentation) .video-tile{display:grid!important;place-items:center;min-height:0;height:100%;aspect-ratio:auto}
@@ -41,6 +41,6 @@ html,body,#meeting{margin:0;width:100%;min-height:100%;background:#10161c;color:
 .video-session.room-presentation .video-tile{display:grid;place-items:center;min-height:0;height:100%;aspect-ratio:auto}
 .video-session.room-presentation .video-tile-name{font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:90%}
 .video-tile-initial{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#31434e;color:#fff;font-size:22px}
-.video-session.room-presentation .video-share,.video-session.room-presentation .share-preview{position:static;flex:1;min-height:0;height:auto;max-height:65vh;object-fit:contain}
+.video-session.room-presentation .video-share{position:static;flex:1;min-height:0;height:auto;max-height:65vh;object-fit:contain}
 .video-session.room-presentation:is(.has-remote-share,.has-local-share) .video-grid{flex:0 1 28%;grid-auto-rows:minmax(75px,1fr)}
 </style></head><body><div id="status" role="status">Preparando la sesión…</div><div id="meeting"></div><script type="module" src="./runtime.ts"></script></body></html>

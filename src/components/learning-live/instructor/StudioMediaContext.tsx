@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { StudioCallControls, StudioCaption, StudioCallDevices, StudioDeviceSelection, StudioCallView, StudioCallVisual, StudioRecordingStatus } from '../../../shared/studio-call';
 import type { StudioRoomsStatus } from '../../../shared/studio-call';
 import type { StudioCallSignals } from './useStudioCallSignals';
+import type { StudioShareStats, StudioVideoQuality } from '../../../shared/studio-call';
 export type StudioMediaRuntime = ReturnType<typeof useStudioMedia> & {
   configureProgramAudio?: (stream: MediaStream | null) => void;
   programAudioAvailable?: boolean;
@@ -32,6 +33,10 @@ export type StudioMediaRuntime = ReturnType<typeof useStudioMedia> & {
   setCaptions?: (enabled: boolean) => void;
   /** Manos, reacciones inmediatas y moderación de audio de la llamada. */
   calls?: StudioCallSignals;
+  /** Calidad medida de la pantalla compartida (envío del instructor o recepción del alumno). */
+  shareStats?: StudioShareStats | null;
+  videoQuality?: StudioVideoQuality;
+  setVideoQuality?: (quality: StudioVideoQuality) => void;
 };
 export const StudioMediaContext = createContext<StudioMediaRuntime | null>(null);
 export const useStudioMediaRuntime = () => useContext(StudioMediaContext);

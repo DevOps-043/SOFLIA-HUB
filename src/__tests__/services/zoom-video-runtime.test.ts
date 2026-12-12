@@ -147,7 +147,7 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     command('start-share'); await flush();
     expect(sdk.stream.startShareScreen).toHaveBeenCalledOnce();
   });
-  it.each([true, false])('muestra la fuente aprobada desde el primer frame y la libera al terminar (video SDK: %s)', async (usesVideo) => {
+  it.each([true, false])('comparte sin mostrar la propia captura, como Zoom y Meet (video SDK: %s)', async (usesVideo) => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
     const capture = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
     vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(capture);
@@ -156,43 +156,18 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     const post = vi.spyOn(window, 'postMessage');
     launch(); await flush();
     command('set-view', 'combined'); command('start-share'); await flush();
-    const preview = document.querySelector<HTMLVideoElement>('.share-preview')!;
     expect(sdk.stream.startShareScreen.mock.calls[0][0].tagName).toBe(usesVideo ? 'VIDEO' : 'CANVAS');
-    expect(preview.srcObject).toBe(capture);
-    expect(preview.muted).toBe(true);
-    expect(preview.hidden).toBe(false);
+    // Ningún video visible reproduce la captura: evita el espejo infinito y trabajo de render.
+    const visibleCapture = [...document.querySelectorAll<HTMLVideoElement>('#meeting video')].filter(video => video.srcObject === capture && !video.classList.contains('sdk-share-preview'));
+    expect(visibleCapture).toHaveLength(0);
+    const notice = document.querySelector<HTMLElement>('.share-monitor-notice')!;
+    expect(notice.hidden).toBe(false); expect(notice).toHaveTextContent('Estás compartiendo tu pantalla');
     expect(document.getElementById('meeting')).toHaveClass('has-local-share');
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'sharing', detail: true }), origin);
     track.dispatchEvent(new Event('ended'));
-    expect(preview.hidden).toBe(true);
-    expect(preview.srcObject).toBeNull();
+    expect(notice.hidden).toBe(true);
     expect(document.getElementById('meeting')).not.toHaveClass('has-local-share');
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'sharing', detail: false }), origin);
-  });
-  it('no previsualiza la pantalla completa compartida para evitar el espejo infinito', async () => {
-    const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn(), getSettings: () => ({ displaySurface: 'monitor' }) });
-    const capture = { getVideoTracks: () => [track], getTracks: () => [track] } as unknown as MediaStream;
-    vi.mocked(navigator.mediaDevices.getDisplayMedia).mockResolvedValue(capture);
-    sdk.stream.startShareScreen.mockImplementation(async () => { await navigator.mediaDevices.getDisplayMedia({ video: true }); });
-    launch(); await flush(); command('start-share'); await flush();
-    const preview = document.querySelector<HTMLVideoElement>('.share-preview')!;
-    expect(preview.hidden).toBe(true); expect(preview.srcObject).toBeNull();
-    expect(document.querySelector<HTMLElement>('.share-monitor-notice')!.hidden).toBe(false);
-    expect(document.getElementById('meeting')).toHaveClass('has-local-share');
-    track.dispatchEvent(new Event('ended'));
-    expect(document.querySelector<HTMLElement>('.share-monitor-notice')!.hidden).toBe(true);
-  });
-  it('la galería muestra a todas las personas de la sesión principal, también sin cámara', async () => {
-    sdk.client.getAllUser.mockReturnValue([{ userId: 1, displayName: 'Instructora', isHost: true, bVideoOn: false }, { userId: 7, displayName: 'Ana', bVideoOn: false, muted: true }, { userId: 9, displayName: 'Otra sala', bVideoOn: false, subsessionId: 'sala' }]);
-    launch('participant'); await flush();
-    expect(document.querySelectorAll('.video-tile')).toHaveLength(0);
-    command('set-view', 'gallery'); await flush();
-    const names = [...document.querySelectorAll('.video-tile-name')].map(item => item.textContent);
-    expect(names).toEqual(['Instructora', 'Ana · Silenciado']);
-    expect(document.querySelectorAll('.video-tile-initial')).toHaveLength(2);
-    expect(document.getElementById('meeting')!.dataset.view).toBe('gallery');
-    command('set-view', 'combined'); await flush();
-    expect(document.querySelectorAll('.video-tile')).toHaveLength(0);
   });
   it('retira la vista activa cuando el proveedor rechaza la transmisión', async () => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
@@ -204,7 +179,7 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     const post = vi.spyOn(window, 'postMessage');
     launch(); await flush(); command('start-share'); await flush();
     expect(track.stop).toHaveBeenCalledOnce();
-    expect(document.querySelector<HTMLVideoElement>('.share-preview')?.srcObject).toBeNull();
+    expect(document.querySelector<HTMLElement>('.share-monitor-notice')!.hidden).toBe(true);
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'action-error' }), origin);
   });
   it('usa assets de la versión oficial en el protocolo nativo y conserva los locales bajo HTTP(S)', () => {

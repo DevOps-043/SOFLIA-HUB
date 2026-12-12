@@ -12,7 +12,7 @@ await writeFile(path.join(directory, 'protocol.cjs'), ts.transpileModule(protoco
 const securitySource = (await readFile(path.join(root, 'electron/preload/security.ts'), 'utf8')).replaceAll('export function ', 'function ');
 await writeFile(path.join(directory, 'preload.cjs'), ts.transpileModule(`${securitySource}\ninjectCSP();`, { compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 } }).outputText);
 await writeFile(path.join(directory, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"></head><body><script src="parent.js"></script></body></html>');
-await writeFile(path.join(directory, 'parent.js'), `window.addEventListener('message', e => { if(e.data?.source==='soflia-zoom' && e.data?.type==='ready') { document.body.dataset.ready=e.origin; } }); const frame=document.createElement('iframe'); frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'); frame.allow='camera; microphone; display-capture; autoplay; fullscreen'; frame.src='soflia-zoom://meeting/index.html#smoke'; document.body.append(frame);`);
+await writeFile(path.join(directory, 'parent.js'), `window.addEventListener('message', e => { if(e.data?.source==='soflia-zoom' && e.data?.type==='ready') { document.body.dataset.ready=e.origin; } }); const frame=document.createElement('iframe'); frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'); frame.allow='camera; microphone; display-capture; autoplay; fullscreen'; frame.src='soflia-zoom://meeting/index.html#smoke'; document.body.append(frame); const hq=document.createElement('iframe'); hq.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms'); hq.allow=frame.allow; hq.src='soflia-zoom://meeting/hq/index.html#smoke-hq'; document.body.append(hq);`);
 await writeFile(path.join(directory, 'main.cjs'), `
 const { app, protocol, BrowserWindow } = require('electron');
 const path = require('node:path');
@@ -29,7 +29,15 @@ app.whenReady().then(async () => {
     clearInterval(timer);
     const frame=win.webContents.mainFrame.frames.find(item=>item.url.startsWith('soflia-zoom://meeting/'));
     const assets=frame&&await frame.executeJavaScript('(async()=>{const manifest=await fetch("./lib/manifest.json");const wasm=await fetch("./lib/video.simd.wasm");return manifest.ok&&wasm.ok&&wasm.headers.get("content-type")==="application/wasm"&&(await wasm.arrayBuffer()).byteLength>0})()');
-    console.log('SDK_READY_ORIGIN='+ready+';VIDEO_ASSETS='+!!assets); win.destroy(); app.exit(ready==='soflia-zoom://meeting'&&assets?0:1);
+    // La variante compatible no se aísla; /hq/ sí, con SharedArrayBuffer y sin WebGPU para el SDK.
+    const probe='JSON.stringify({isolated:self.crossOriginIsolated===true,sab:typeof SharedArrayBuffer==="function",gpu:navigator.gpu!==undefined,ready:document.readyState})';
+    const compatible=JSON.parse(await frame.executeJavaScript(probe));
+    const hqFrame=win.webContents.mainFrame.frames.find(item=>item.url.startsWith('soflia-zoom://meeting/hq/'));
+    let high=null;for(let attempt=0;hqFrame&&attempt<50;attempt++){high=JSON.parse(await hqFrame.executeJavaScript(probe));if(high.ready==='complete')break;await new Promise(r=>setTimeout(r,100));}
+    const hqAssets=hqFrame&&await hqFrame.executeJavaScript('(async()=>{const wasm=await fetch("./lib/video.simd.wasm");return wasm.ok&&(await wasm.arrayBuffer()).byteLength>0})()');
+    const topIsolated=await win.webContents.executeJavaScript('self.crossOriginIsolated===true');
+    const ok=ready==='soflia-zoom://meeting'&&assets&&!compatible.isolated&&high&&high.isolated&&high.sab&&!high.gpu&&hqAssets&&!topIsolated;
+    console.log('SDK_READY_ORIGIN='+ready+';VIDEO_ASSETS='+!!assets+';COMPATIBLE_ISOLATED='+compatible.isolated+';HQ_ISOLATED='+!!high?.isolated+';HQ_SAB='+!!high?.sab+';HQ_WEBGPU='+!!high?.gpu+';HQ_ASSETS='+!!hqAssets+';TOP_ISOLATED='+topIsolated); win.destroy(); app.exit(ok?0:1);
   }
   else if(Date.now()-started>20000){clearInterval(timer); console.error('Meeting SDK no notificó carga aislada');win.destroy();app.exit(1);}
  },200);
