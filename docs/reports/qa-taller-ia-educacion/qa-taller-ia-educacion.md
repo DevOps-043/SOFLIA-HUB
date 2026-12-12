@@ -318,3 +318,52 @@ tenants reales, nueva plantilla y programación, publicación Architect y medios
 
 Academy continúa publicada en f45588869. Esta constancia cierra la entrega del
 código autorizado, sin cerrar el QA operativo descrito en las filas anteriores.
+
+### Revisión de reutilización y regeneración · 11 dic 2026
+
+| ID | Capa | Resultado confirmado | Estado |
+|---|---|---|---|
+| QA-REUSE-01 | Academy · servidor/SQL/UI | Una plantilla queda vinculada a una sola sesión; otra solicitud devuelve el aula previa. No es un requisito de generación para asignar participantes. | Restricción identificada; corrección pendiente. |
+| QA-REUSE-02 | Architect · vigencia | Cambiar solo el título de la sesión Hub invalida el plan Academy aunque sus lecciones sean idénticas. Reproducido con validadores reales y datos sintéticos. | Acoplamiento excesivo confirmado; corrección pendiente. |
+| QA-REUSE-03 | Verificación local | Architect 119/119 y Academy 22/22 pruebas existentes aprobadas. No acreditan la corrección de reutilización. | Diagnóstico, sin modificación de producto. |
+
+[Investigación, causa, alcance y siguientes cambios](investigacion-reutilizacion-regeneracion.md).
+La exigencia histórica de otra plantilla/publicación para repetir una impartición
+se registra como comportamiento actual bajo revisión, no como requisito deseado.
+Asignar LordP no requiere regeneración. La sesión AlexEM/LordP sigue pendiente;
+no se creó un aula nueva ni se editó la histórica durante la investigación.
+
+### Reconciliación del taller y ediciones independientes · 12 dic 2026
+
+DEC-QA-015: la QA es una ejecución independiente de la plantilla aprobada; no se
+agrega otra sesión curricular. Se sustituye la exigencia anterior de otra
+plantilla para repetir la impartición. Los reintentos conservan su request_id;
+una nueva edición usa otra solicitud y mantiene preparación y acuse propios.
+
+| ID | Capa | Evidencia | Estado |
+|---|---|---|---|
+| QA-REUSE-04 | Academy · main y pruebas locales | main 9e77348c3 incluye b9afe96f4 y migración 20261212011025_reuse_hybrid_workshop.sql. 57 pruebas SQL/servidor/UI y 4 adicionales de permisos tardíos aprobadas en copia temporal; SQL solo en PGlite. | Verificación local aprobada. No se ejecutó SQL remoto. |
+| QA-REUSE-05 | Academy · operativo | AlexEM ve revisión 1 aprobada: 45 min Academy + 90 min Hub, sesión histórica y formulario para otra edición de la misma plantilla. | Origen original reutilizable confirmado. No se creó todavía aula para LordP. |
+| QA-REUSE-06 | Architect · operativo autorizado | Revisión 12 → 13 mediante Guardar recorrido híbrido: se retiró solo el tramo curricular QA; vuelve a 135 min, con una sesión en vivo. El material de esa sesión se comparó y permanece idéntico. | Recorrido reconciliado. Aprobaciones retiradas y contenido conservado. |
+| QA-REUSE-07 | Architect · revalidación operativa | Se ejecutó Volver a validar en 2.1, 3.1 y 4.1, sin generación. Persisten los errores de otra distribución; no se consumieron iteraciones. | Revalidación ejecutada, no aprobada. No se alteraron hashes para forzar el resultado. |
+| QA-REUSE-08 | Architect · recuperación local | Se implementa previsualización y recuperación como borrador de una revisión histórica aprobada, con filtros de curso/tenant, misma base curricular, hash confirmado, CAS y retirada de aprobaciones. | Compuerta completa aprobada, 124 pruebas de impartición; integrado en main de Architect como b9679f8b. No restaura automáticamente el plan asíncrono. |
+
+La revisión histórica 6 conserva el plan y los materiales originales de Hub y
+su aprobación, pero únicamente la huella del plan de Academy. Los objetivos y
+especificaciones conservados en material_lessons respaldan conservar los
+componentes de 2.1, 3.1 y 4.1 para revisión; no equivalen al texto completo del
+plan original. El plan posterior cambió el caso/evaluación de 2.1 y un criterio
+obligatorio de 4.1. No se declara reconciliada ni aprobada esa parte.
+
+Los cambios remotos de reutilización se verificaron en Architect 4212301c y
+Academy 9e77348c3: Architect 120 pruebas de impartición y 49 de generación;
+Academy 57 y cuatro comprobaciones adicionales de revocación tardía. La prueba
+HTTP local de video requirió ejecución fuera del sandbox y entonces pasó.
+Se mantienen separados webhook, cuentas/perfiles reales, instalación/login de
+Hub y piloto audiovisual; esta continuación no acredita esos pendientes.
+
+Entrega técnica de recuperación: Architect main remoto confirmado en
+b9679f8b277a6afe8493790f8d34ce88a726d05e. Sin migración adicional. La nueva
+recuperación se comprobó en navegador local con transporte simulado; falta
+observar el despliegue automático y aplicarla al historial real. No se declara
+cerrada la reconciliación del plan de Academy ni la aprobación de materiales.

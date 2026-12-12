@@ -86,3 +86,23 @@
 - [x] 12.2 Conciliar main remoto conservando evidencia y corrección de webhook, revisar diff del conjunto.
 - [ ] 12.3 Completar gate global: Python 3.12, tipos/lint y regresiones QA aprobados; pendientes tres timeouts globales y métricas de cobertura.
 - [x] 12.4 Integrar y comprobar despliegue de Academy; registrar entrega de Hub y pendientes del piloto.
+
+## 13. Investigación de reutilización y regeneración
+
+- [x] 13.1 Rastrear las validaciones históricas y reproducir la invalidación de Academy al cambiar solo el título de Hub; Architect 119/119 y Academy 22/22.
+- [ ] 13.2 Especificar y corregir la reutilización de plantilla para imparticiones distintas, conservando idempotencia, autorización y aislamiento.
+- [ ] 13.3 Separar vigencia pedagógica y cambios operativos sin rebajar validaciones ni exigir generación para asignar participantes.
+- [ ] 13.4 Retomar configuración de 90 minutos con AlexEM y LordP y verificar aula/preparación independientes sin alterar la sesión histórica.
+
+Evidencia: [investigación de reutilización](../../../docs/reports/qa-taller-ia-educacion/investigacion-reutilizacion-regeneracion.md).
+
+## 14. Reconciliación del diseño original · 12 dic 2026
+
+- [x] 14.1 Verificar los arreglos remotos de reutilización: Architect 4212301c y Academy 9e77348c3; SQL/servidor/UI y revocaciones tardías sintéticas.
+- [x] 14.2 Confirmar revisión 1 de Academy como origen original para una edición QA independiente.
+- [x] 14.3 Guardar recorrido de Architect sin tramo curricular QA, conservando materiales; revisión 13 y total 135 min.
+- [x] 14.4 Ejecutar revalidación de 2.1, 3.1 y 4.1 sin generación y registrar que siguen bloqueadas por distribución.
+- [ ] 14.5 Integrar recuperación histórica revisable de Hub, completar la reconciliación del plan asíncrono y volver a validar sin forzar marcas.
+- [ ] 14.6 Programar y comprobar edición independiente AlexEM/LordP, copia automática, privacidad y acuse reales.
+
+- [x] 14.7 Integrar recuperación histórica de borradores en main de Architect b9679f8b, con compuerta completa y 124 pruebas de impartición aprobadas. No acredita aplicación remota ni cierre de 14.5.
