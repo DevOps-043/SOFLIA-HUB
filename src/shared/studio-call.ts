@@ -3,9 +3,10 @@ import { z } from 'zod';
 /** Capacidades confirmadas por el runtime, nunca permisos elegidos por la UI. */
 export const studioCallControlsSchema = z.object({
   camera: z.boolean(), captions: z.boolean(), captionsEnabled: z.boolean(),
+  listening: z.boolean().optional(),
 }).strict();
 export type StudioCallControls = z.infer<typeof studioCallControlsSchema>;
-export type StudioCallCommand = 'mute' | 'toggle-mic' | 'toggle-camera' | 'captions' | 'visit-room' | 'sync-rooms' | 'leave' | 'start-share' | 'stop-share' | 'get-devices' | 'select-device' | 'set-view';
+export type StudioCallCommand = 'listen' | 'mute' | 'toggle-mic' | 'toggle-camera' | 'captions' | 'visit-room' | 'sync-rooms' | 'leave' | 'start-share' | 'stop-share' | 'get-devices' | 'select-device' | 'set-view';
 export const studioCallViewSchema = z.enum(['screen', 'camera', 'combined']);
 export type StudioCallView = z.infer<typeof studioCallViewSchema>;
 export const studioCallVisualSchema = z.object({ cameras: z.boolean(), remoteShare: z.boolean(), roomId: z.string().uuid().nullable().optional() }).strict();

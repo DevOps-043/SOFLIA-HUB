@@ -17,6 +17,7 @@ export type StudioMediaRuntime = ReturnType<typeof useStudioMedia> & {
   zoomSharing: boolean;
   startZoomShare?: () => void;
   stopZoomShare: () => void;
+  listenZoom?: () => void;
   muteZoom: () => void;
   toggleZoomCamera?: () => void;
   setCallView?: (view: StudioCallView) => void;

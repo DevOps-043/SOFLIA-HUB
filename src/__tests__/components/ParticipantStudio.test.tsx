@@ -55,10 +55,53 @@ describe('aula del participante',()=>{
     open();const stage=screen.getByRole('region',{name:'Escenario de la clase'});expect(within(stage).getByText('🎉')).toBeInTheDocument();expect(within(stage).queryByText('Otro equipo')).not.toBeInTheDocument();expect(screen.getByRole('log',{name:'Mensajes de la sesión'})).not.toHaveTextContent('🎉');
     act(()=>vi.advanceTimersByTime(5000));expect(within(stage).queryByText('🎉')).not.toBeInTheDocument();expect(send).not.toHaveBeenCalled();
   });
-  it('retira el ingreso del encabezado y conserva conexión explícita sobre la transmisión',()=>{
-    open();expect(screen.queryByRole('button',{name:'Unirme a la sesión'})).not.toBeInTheDocument();
-    const stage=screen.getByRole('region',{name:'Escenario de la clase'});fireEvent.click(within(stage).getByRole('button',{name:'Conectar transmisión'}));
-    expect(connect).toHaveBeenCalledOnce();expect(mute).not.toHaveBeenCalled();expect(camera).not.toHaveBeenCalled();expect(stage.querySelector('.participant-stage-bar')).not.toHaveTextContent('Contenido de la sesión');
+  it('muestra la espera sin otro paso de ingreso', () => {
+    snapshot.session_status = 'scheduled';
+    open();
+    const stage = screen.getByRole('region', { name: 'Escenario de la clase' });
+    expect(within(stage).getByRole('status')).toHaveTextContent('Esperando el inicio de la clase');
+    expect(screen.queryByRole('button', { name: /Unirme a la sesión|Conectar transmisión/ })).not.toBeInTheDocument();
+    expect(mute).not.toHaveBeenCalled();
+    expect(camera).not.toHaveBeenCalled();
+  });
+  it('mantiene el receptor montado mientras espera y distingue una pantalla compartida del material', () => {
+    snapshot.state.scenes = [{ id: 'slide', name: 'Material de preparación', kind: 'slide', title: 'Prepara tu actividad', description: 'Lee antes de comenzar.' }];
+    snapshot.state.active_scene_id = 'slide';
+    const panel = () => <StudioRuntimeContext.Provider value={{ snapshot, send, busy: false } as unknown as StudioRuntime}>
+      <StudioMediaContext.Provider value={media}><ParticipantStudio onBack={vi.fn()} onClose={vi.fn()} /></StudioMediaContext.Provider>
+    </StudioRuntimeContext.Provider>;
+    const { rerender } = render(panel());
+    const stage = screen.getByRole('region', { name: 'Escenario de la clase' });
+    expect(within(stage).getByText('Material de la sesión')).toBeVisible();
+    expect(within(stage).queryByRole('button', { name: 'Conectar transmisión' })).not.toBeInTheDocument();
+
+    const zoomStage = <div data-testid="receptor-aula" />;
+    media = { ...media, zoomPending: true, zoomStage };
+    rerender(panel());
+    expect(within(stage).getByRole('status')).toHaveTextContent('Conectando con la transmisión…');
+    const receiver = within(stage).getByTestId('receptor-aula');
+
+    media = { ...media, zoomPending: false, zoomConnected: true, callVisual: { cameras: false, remoteShare: true, roomId: null } };
+    rerender(panel());
+    expect(within(stage).getByText('Pantalla compartida')).toBeVisible();
+    expect(within(stage).queryByText('Prepara tu actividad')).not.toBeInTheDocument();
+    expect(within(stage).getByTestId('receptor-aula')).toBe(receiver);
+
+    media = { ...media, callVisual: { cameras: false, remoteShare: false, roomId: null } };
+    rerender(panel());
+    expect(within(stage).queryByText('Pantalla compartida')).not.toBeInTheDocument();
+    expect(within(stage).getByText('Prepara tu actividad')).toBeVisible();
+    expect(within(stage).getByTestId('receptor-aula')).toBe(receiver);
+  });
+  it('ofrece escuchar desde el escenario sin activar el micrófono', () => {
+    media.zoomConnected = true;
+    media.zoomStage = <div>Transmisión de prueba</div>;
+    media.callControls = { camera: true, captions: false, captionsEnabled: false, listening: false };
+    media.listenZoom = vi.fn();
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Escuchar la clase' }));
+    expect(media.listenZoom).toHaveBeenCalledOnce();
+    expect(mute).not.toHaveBeenCalled();
   });
   it('contrae y expande sin apagar los dispositivos ni salir de la llamada',()=>{
     media.zoomConnected=true;media.zoomMic=true;media.zoomCamera=true;open();
@@ -95,7 +138,7 @@ describe('aula del participante',()=>{
     expect(screen.queryByRole('region',{name:'Estadísticas de participación'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'Moderar chat'})).not.toBeInTheDocument();
     expect(connect).not.toHaveBeenCalled();expect(mute).not.toHaveBeenCalled();expect(camera).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button',{name:'Activar micrófono'}));expect(mute).not.toHaveBeenCalled();expect(screen.getByRole('status')).toHaveTextContent('Conecta la transmisión');
+    fireEvent.click(screen.getByRole('button',{name:'Activar micrófono'}));expect(mute).not.toHaveBeenCalled();expect(screen.getByRole('status')).toHaveTextContent('cuando se conecte la transmisión');
   });
   it('solo permite visitar salas asignadas y confirma el cambio académico',async()=>{
     open();fireEvent.click(screen.getByRole('button',{name:'Salas'}));

@@ -24,6 +24,9 @@ export function start(initial: MessageEvent) {
   const status = document.getElementById('status')!, root = document.getElementById('meeting')!;
   const emit = (type: string, detail?: unknown) => parent.postMessage({ source: 'soflia-zoom', nonce, type, detail }, origin === 'null' ? '*' : origin);
   let joined = false, disposed = false, audio = false, camera = false, shared = false, remoteShare = 0;
+  const participant = initial.data.presentation === 'participant';
+  let speakerOnly = false;
+  let autoplayBlocked = false;
   let captionsEnabled = false;
   let recordingTimer: ReturnType<typeof setTimeout> | undefined;
   let operations = Promise.resolve(), renders = Promise.resolve();
@@ -63,10 +66,39 @@ export function start(initial: MessageEvent) {
   function action(task: () => Promise<void>) {
     operations = operations.then(async () => { if (joined && !disposed) { await task(); media(); } }).catch(() => failure());
   }
+  async function listen() {
+    if (!participant || audio || (speakerOnly && !autoplayBlocked)) return;
+    if (speakerOnly) {
+      await checked(stream.stopAudio());
+      speakerOnly = false;
+    }
+    if (disposed) return;
+    autoplayBlocked = false;
+    const { speakerId } = devices.audioOptions();
+    await checked(stream.startAudio({ speakerOnly: true, ...(speakerId ? { speakerId } : {}) }));
+    speakerOnly = true;
+  }
   async function toggleMicrophone() {
-    if (!audio) { await checked(stream.startAudio(devices.audioOptions())); audio = true; }
-    else if (client.getCurrentUserInfo()?.muted) await checked(stream.unmuteAudio());
-    else await checked(stream.muteAudio());
+    if (audio) {
+      if (client.getCurrentUserInfo()?.muted) await checked(stream.unmuteAudio());
+      else await checked(stream.muteAudio());
+      return;
+    }
+
+    const wasListening = speakerOnly;
+    if (wasListening) {
+      await checked(stream.stopAudio());
+      speakerOnly = false;
+    }
+    if (disposed) return;
+    try {
+      await checked(stream.startAudio(devices.audioOptions()));
+      audio = true;
+    } catch (error) {
+      try { if (wasListening && !disposed) await listen(); }
+      finally { if (!disposed) controls(); }
+      throw error;
+    }
   }
   async function startShare() {
     if (shared) return;
@@ -85,7 +117,7 @@ export function start(initial: MessageEvent) {
     try { const state = client.getLiveTranscriptionClient().getLiveTranscriptionStatus(); available = !!state?.isLiveTranscriptionEnabled && !state.isHostDisableCaptions; }
     catch { /* La ausencia de captions no bloquea los medios de la llamada. */ }
     if (!available) captionsEnabled = false;
-    emit('call-controls', { camera: true, captions: available, captionsEnabled });
+    emit('call-controls', { camera: true, captions: available, captionsEnabled, ...(participant ? { listening: audio || (speakerOnly && !autoplayBlocked) } : {}) });
   }
   let publishedRoom: string | null | undefined;
   let switchingRoom = false;
@@ -102,12 +134,40 @@ export function start(initial: MessageEvent) {
   previous.onclick = () => { page--; render(); };
   next.onclick = () => { page++; render(); };
 
-  function render() {
+  async function showRemoteShare(userId: number, scope: string | null) {
+    if (disposed || scope !== currentRoom()) return;
+    const next = userId === client.getCurrentUserInfo()?.userId ? 0 : userId;
+    if (next === remoteShare) return;
+
+    const previousShare = remoteShare;
+    remoteShare = 0;
+    share.replaceChildren();
+    share.hidden = true;
+    root.classList.remove('has-remote-share');
+    reportVisual();
+    if (previousShare) await stream.detachShareView(previousShare);
+    if (!next || disposed || scope !== currentRoom()) return;
+
+    const player = await stream.attachShareView(next);
+    if (!(player instanceof HTMLElement)) throw new Error('Vista de pantalla compartida no disponible.');
+    if (disposed || scope !== currentRoom()) {
+      await stream.detachShareView(next);
+      return;
+    }
+    share.append(player);
+    remoteShare = next;
+    share.hidden = false;
+    root.classList.add('has-remote-share');
+    reportVisual();
+  }
+
+  function render(refreshShare = false) {
     renders = renders.then(async () => {
       if (!joined || disposed) return;
       const subsession = currentSubsession();
       const scope = switchingRoom ? undefined : roomVideoContext(subsession);
-      if (scope !== galleryRoom) {
+      const roomChanged = scope !== galleryRoom;
+      if (roomChanged) {
         publishedRoom = undefined; galleryRoom = scope; page = 0;
         grid.replaceChildren(); paging.remove();
         share.hidden = true; root.classList.remove('has-remote-share');
@@ -176,6 +236,12 @@ export function start(initial: MessageEvent) {
       publishedRoom = scope;
       grid.style.visibility = '';
       reportVisual(); media();
+      if (roomChanged || refreshShare) {
+        const active = stream.getActiveShareUserId();
+        const people = scope ? candidates : users.filter(user => !user.subsessionId);
+        if (people.some(user => user.userId === active)) await showRemoteShare(active, scope);
+        else await showRemoteShare(0, scope);
+      }
     }).catch(() => { if (!disposed) failure(); });
   }
   async function dispose() {
@@ -201,6 +267,7 @@ export function start(initial: MessageEvent) {
     else if (type === 'start-share') action(startShare);
     else if (type === 'stop-share') { sharing.stop(); action(stopShare); }
     else if (type === 'mute') action(async () => { if (audio) await checked(detail ? stream.muteAudio() : stream.unmuteAudio()); });
+    else if (type === 'listen') action(listen);
     else if (type === 'toggle-mic') action(toggleMicrophone);
     else if (type === 'toggle-camera') action(async () => {
       if (camera) await checked(stream.stopVideo());
@@ -234,15 +301,22 @@ export function start(initial: MessageEvent) {
       reportVisual();
     }
     if (event.state === 'Connected') switchingRoom = false;
-    if (joined && !disposed) render();
+    if (joined && !disposed) render(event.state === 'Connected');
   });
-  for (const name of ['user-added', 'user-updated', 'user-removed', 'peer-video-state-change']) client.on(name, render);
-  client.on('subsession-user-update', render);
-  client.on('subsession-state-change', render);
+  // Al ingresar, la lista de usuarios puede llegar después de la pantalla activa.
+  client.on('user-added', () => render(!remoteShare));
+  for (const name of ['user-updated', 'user-removed', 'peer-video-state-change', 'subsession-user-update', 'subsession-state-change'] as const) {
+    client.on(name, () => render());
+  }
   for(const name of ['user-added','main-session-user-updated','subsession-state-change'] as const)client.on(name,()=>{
     if(roomPlanReceived&&!disposed&&joined)action(async()=>{emit('rooms-status',await rooms.sync());});
   });
   client.on('device-change',()=>{if(joined&&!disposed)reportDevices();});
+  client.on('auto-play-audio-failed', () => {
+    if (!participant || audio || disposed || !joined) return;
+    autoplayBlocked = true;
+    controls();
+  });
   for (const name of ['caption-status', 'caption-enable', 'caption-host-disable'] as const) client.on(name, () => { if (joined && !disposed) controls(); });
   client.on('caption-message', event => {
     if (captionsEnabled && !disposed) emit('caption', { text: event.text.slice(0, 2000), speaker: event.displayName.slice(0, 160) });
@@ -257,18 +331,9 @@ export function start(initial: MessageEvent) {
     const scope = currentRoom();
     if (scope === undefined) return;
     renders = renders.then(async () => {
-      if (!joined || disposed || scope !== currentRoom()) return;
-      if (event.state !== 'Active' && remoteShare !== event.userId) return;
-      if (remoteShare) { await stream.detachShareView(remoteShare); remoteShare = 0; share.replaceChildren(); }
-      if (event.state === 'Active') {
-        const player = await stream.attachShareView(event.userId);
-        if (player instanceof HTMLElement) {
-          if (disposed || scope !== currentRoom()) { await stream.detachShareView(event.userId); return; }
-          share.append(player); remoteShare = event.userId;
-        }
-      }
-      share.hidden = !remoteShare; root.classList.toggle('has-remote-share', !!remoteShare); reportVisual();
-    }).catch(() => failure());
+      if (event.state === 'Active') await showRemoteShare(event.userId, scope);
+      else if (remoteShare === event.userId) await showRemoteShare(0, scope);
+    }).catch(() => { if (!disposed) failure(); });
   });
   joinTask = (async () => {
     try {
@@ -276,13 +341,17 @@ export function start(initial: MessageEvent) {
       if (disposed) return;
       await checked(client.join(args.sessionName, args.token, args.userName, args.password));
       joined = true; stream = client.getMediaStream();
-      devices=callDevices(stream,()=>({audio,camera}),checked);
+      devices=callDevices(stream,()=>({audio,camera,speaker:audio||speakerOnly}),checked);
       if (disposed) return;
       sdkPreview = document.createElement(stream.isStartShareScreenWithVideoElement() ? 'video' : 'canvas');
       sdkPreview.className = 'sdk-share-preview';
       sdkPreview.setAttribute('aria-hidden', 'true');
       root.append(sdkPreview);
       status.hidden = true; emit('connected'); render();
+      if (participant) action(async () => {
+        try { await listen(); }
+        catch { /* El escenario conserva la acción para escuchar manualmente. */ }
+      });
       const currentRecording = client.getRecordingClient().getCloudRecordingStatus();
       if (currentRecording === 'Recording' || currentRecording === 'Paused') emit('recording', currentRecording);
       recordingTimer = setTimeout(async () => {

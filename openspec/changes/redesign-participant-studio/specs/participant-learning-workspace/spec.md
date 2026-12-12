@@ -7,9 +7,23 @@ El sistema MUST presentar escenario, actividades compactas, chat hasta el borde 
 #### Scenario: Barra superpuesta
 - **WHEN** el alumno consulta las actividades
 - **THEN** el panel llega hasta abajo, la barra flota encima y puede desplazar el contenido para alcanzar los controles inferiores
+#### Scenario: Conexión automática del alumno
+- **WHEN** el alumno abre el aula y Academy confirma su acceso
+- **THEN** Hub negocia el ingreso sin otro botón y conserva el material mientras se conecta
+- **AND** el micrófono y la cámara permanecen apagados
+#### Scenario: Video SDK programado
+- **WHEN** el alumno abre un aula Video SDK que Academy aún reporta como programada
+- **THEN** Hub espera el estado en vivo y solicita un acceso vigente al detectarlo
+#### Scenario: Fallo de conexión
+- **WHEN** el acceso audiovisual falla o se interrumpe
+- **THEN** el escenario conserva el material y el aviso ofrece reintentar sin cambiar de rol
+#### Scenario: Recepción de una pantalla que ya se comparte
+- **WHEN** el alumno entra o recupera su conexión audiovisual y ya hay una pantalla compartida en su sala
+- **THEN** el receptor consulta la fuente activa y muestra sus fotogramas sin que el instructor deba volver a compartir
+- **AND** al retirar la fuente, el escenario vuelve a la cámara, material de sesión o espera correspondiente
 #### Scenario: Controles discretos del video
 - **WHEN** el alumno pasa el cursor sobre el escenario o enfoca sus controles
-- **THEN** aparecen solo iconos de conexión, subtítulos y fullscreen, sin franja fija ni ingreso en el encabezado
+- **THEN** aparecen los iconos de subtítulos y pantalla completa, sin franja fija ni ingreso en el encabezado
 #### Scenario: Mover y contraer controles
 - **WHEN** el alumno arrastra el asa, usa las flechas o pulsa para contraer
 - **THEN** la barra permanece dentro del área y conserva el estado audiovisual; el clic posterior a arrastrar no la contrae
@@ -53,6 +67,10 @@ El sistema MUST separar chat público y ayuda Soflia sin compartir automáticame
 - **THEN** se recuperan estado, suscripción de chat y presencia sin cerrar la suscripción de una sesión posterior
 ### Requirement: Accesibilidad audiovisual real
 El sistema MUST ofrecer fullscreen y subtítulos con estados verificados por el proveedor.
+#### Scenario: Escuchar con el micrófono apagado
+- **WHEN** el participante ingresa a Video SDK
+- **THEN** la sesión intenta reproducirse por el altavoz sin activar el micrófono
+- **AND** si la reproducción automática falla, el escenario ofrece iniciar la escucha
 #### Scenario: Subtítulos no habilitados
 - **WHEN** la cuenta o el anfitrión no permite subtítulos
 - **THEN** informa indisponibilidad y no afirma estar transcribiendo

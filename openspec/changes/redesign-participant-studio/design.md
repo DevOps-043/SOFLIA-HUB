@@ -27,9 +27,15 @@ proveedor ni cambiar secretos.
 La respuesta nueva confirma `snapshot.participation_version: 1`. Sin confirmación,
 Hub conserva el chat/medios anteriores y no ofrece los comandos nuevos. No hay
 reintento ni cambio de permisos cuando un servidor devuelve 401/403.
-Revisión de controles: se retira el ingreso del encabezado y se conserva una
-acción explícita de conexión como icono sobre el video. El escenario elimina la
-franja fija: solo muestra botones en hover, foco de teclado o dispositivos táctiles.
+El participante entra automáticamente después de la verificación de acceso.
+Video SDK programado espera la confirmación en Academy, mantiene visibles los
+materiales y solicita una autorización nueva al recibir el estado en vivo.
+La conexión intenta habilitar el altavoz y conserva un control de escucha ante
+bloqueo de reproducción. El micrófono y la cámara tienen controles separados.
+Subtítulos y pantalla completa se mantienen como botones superpuestos.
+El receptor consulta la pantalla activa al ingresar o reconectar, y sigue los
+eventos de inicio y fin del proveedor. El panel conserva el iframe de la llamada
+y diferencia el material disponible de la pantalla que se recibe en directo.
 La barra de participación incorpora asa arrastrable y colapsable, con movimiento
 por flechas, límites del área y ajuste al redimensionar. Posición solo en memoria;
 contraer no cambia micrófono, cámara ni conexión. Ninguna captura automática.

@@ -3,7 +3,7 @@
 - [x] 2. Chat público compacto y Soflia contextual sin herramientas.
 - [x] 3. Controles flotantes, fullscreen y adaptador audiovisual con captions.
 - [x] 4. Pruebas automatizadas, documentación y revisión independiente.
-- [ ] 5. QA visual a 1280×720/móvil y ensayo audiovisual con dos cuentas reales. Navegador local deshabilitado en Work; sin credenciales nuevas ni ingreso Zoom en esta tarea.
+- [ ] 5. Ensayo audiovisual con dos cuentas reales y una sesión habilitada. QA visual local completado a 1280×720 y 600×740.
 - [x] 6. Bajar actividades y superponer la barra sin impedir llegar al contenido.
 - [x] 7. Probar chat entre identidades, permisos, reintentos, reconexión y borradores.
 - [x] 8. Configurar dispositivos reales del Video SDK y ampliar pruebas audiovisuales.
@@ -13,3 +13,4 @@
 - [ ] 12. Publicar API/migración de participación de Learning y ensayar dos cuentas reales antes del rollout general.
 - [x] 13. Corregir ingreso contra API anterior: negociación por cabecera, confirmación de capacidades y pruebas de acceso denegado.
 - [x] 14. Separadores arrastrables y accesibles para ajustar paneles del alumno e instructor, sin desmontar el estado de la sesión.
+- [x] 15. Conectar automáticamente al alumno, reproducir pantalla activa al entrar tarde y ofrecer escucha sin micrófono en Video SDK. [Evidencia local](reports/recepcion-de-transmision.md).

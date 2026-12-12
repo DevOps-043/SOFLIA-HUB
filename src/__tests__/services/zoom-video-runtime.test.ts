@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const sdk = vi.hoisted(() => ({
   client: { init: vi.fn(), join: vi.fn(), leave: vi.fn(), on: vi.fn(), getMediaStream: vi.fn(), getAllUser: vi.fn(), getCurrentUserInfo: vi.fn(), getRecordingClient: vi.fn(), getLiveTranscriptionClient: vi.fn(), getSubsessionClient: vi.fn() },
   transcription: { startLiveTranscription: vi.fn(), getLiveTranscriptionStatus: vi.fn() },
-  stream: { startAudio: vi.fn(), muteAudio: vi.fn(), unmuteAudio: vi.fn(), startVideo: vi.fn(), stopVideo: vi.fn(), startShareScreen: vi.fn(), stopShareScreen: vi.fn(), isStartShareScreenWithVideoElement: vi.fn(),getMicList:vi.fn(),getSpeakerList:vi.fn(),getCameraList:vi.fn(),getActiveMicrophone:vi.fn(),getActiveSpeaker:vi.fn(),getActiveCamera:vi.fn(),switchMicrophone:vi.fn(),switchSpeaker:vi.fn(),switchCamera:vi.fn() },
+  stream: { startAudio: vi.fn(), stopAudio: vi.fn(), muteAudio: vi.fn(), unmuteAudio: vi.fn(), startVideo: vi.fn(), stopVideo: vi.fn(), startShareScreen: vi.fn(), stopShareScreen: vi.fn(), getActiveShareUserId: vi.fn(), attachShareView: vi.fn(), detachShareView: vi.fn(), isStartShareScreenWithVideoElement: vi.fn(),getMicList:vi.fn(),getSpeakerList:vi.fn(),getCameraList:vi.fn(),getActiveMicrophone:vi.fn(),getActiveSpeaker:vi.fn(),getActiveCamera:vi.fn(),switchMicrophone:vi.fn(),switchSpeaker:vi.fn(),switchCamera:vi.fn() },
   destroy: vi.fn(),
 }));
 vi.mock('../../../packages/zoom-runtime/video-client', () => ({ ZoomVideo: { createClient: () => sdk.client, destroyClient: sdk.destroy }, VideoQuality: { Video_360P: 2 } }));
 import { start, videoAssetSource } from '../../../packages/zoom-runtime/video-runtime';
 const origin = location.origin;
 const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
-function launch() {
-  start(new MessageEvent('message', { origin, source: window, data: { presentation: 'instructor', detail: { provider: 'zoom-video', sessionName: 'aula', token: 'jwt', userName: 'Ana', password: '123456', recording_required: true } } }));
+function launch(presentation: 'instructor' | 'participant' = 'instructor') {
+  start(new MessageEvent('message', { origin, source: window, data: { presentation, detail: { provider: 'zoom-video', sessionName: 'aula', token: 'jwt', userName: 'Ana', password: '123456', recording_required: true } } }));
 }
 function command(type: string, detail?: unknown, source: MessageEventSource | null = window, from = origin) {
   window.dispatchEvent(new MessageEvent('message', { source, origin: from, data: { source: 'soflia-studio', nonce: 'video-prueba', type, detail } }));
@@ -31,11 +31,87 @@ beforeEach(() => {
   sdk.transcription.startLiveTranscription.mockResolvedValue('');
   sdk.stream.startAudio.mockResolvedValue(''); sdk.stream.startVideo.mockResolvedValue('');
   sdk.stream.isStartShareScreenWithVideoElement.mockReturnValue(true);
+  sdk.stream.getActiveShareUserId.mockReturnValue(0);
+  sdk.stream.attachShareView.mockImplementation(async () => document.createElement('video-player'));
+  sdk.stream.detachShareView.mockResolvedValue('');
   sdk.stream.getMicList.mockReturnValue([{deviceId:'usb',label:'USB'}]);sdk.stream.getSpeakerList.mockReturnValue([]);sdk.stream.getCameraList.mockReturnValue([]);sdk.stream.getActiveMicrophone.mockReturnValue('usb');sdk.stream.getActiveSpeaker.mockReturnValue('default');
   sdk.destroy.mockResolvedValue(undefined);
 });
 afterEach(async () => { command('leave'); await flush(); vi.restoreAllMocks(); vi.useRealTimers(); });
 describe('ciclo de vida del adaptador Video SDK', () => {
+  it('recibe la pantalla que ya estaba activa al entrar, sin esperar un evento nuevo', async () => {
+    sdk.client.getAllUser.mockReturnValue([{ userId: 42, isHost: true, bVideoOn: false }]);
+    sdk.stream.getActiveShareUserId.mockReturnValue(42);
+    const post = vi.spyOn(window, 'postMessage');
+    launch('participant'); await flush();
+
+    const share = document.querySelector<HTMLElement>('.video-share')!;
+    expect(sdk.stream.attachShareView).toHaveBeenCalledExactlyOnceWith(42);
+    expect(share.hidden).toBe(false);
+    expect(share.querySelector('video-player')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'visual', detail: { cameras: false, remoteShare: true, roomId: null } }), origin);
+
+    const onShare = sdk.client.on.mock.calls.find(([name]) => name === 'active-share-change')![1];
+    onShare({ state: 'Active', userId: 42 }); await flush();
+    expect(sdk.stream.attachShareView).toHaveBeenCalledOnce();
+    onShare({ state: 'Inactive', userId: 42 }); await flush();
+    expect(sdk.stream.detachShareView).toHaveBeenCalledExactlyOnceWith(42);
+    expect(share.hidden).toBe(true);
+    expect(share).toBeEmptyDOMElement();
+  });
+  it('recupera la pantalla al completarse la lista de usuarios después de ingresar', async () => {
+    sdk.stream.getActiveShareUserId.mockReturnValue(42);
+    launch('participant'); await flush();
+    expect(sdk.stream.attachShareView).not.toHaveBeenCalled();
+
+    sdk.client.getAllUser.mockReturnValue([{ userId: 42, isHost: true, bVideoOn: false }]);
+    const onUserAdded = sdk.client.on.mock.calls.find(([name]) => name === 'user-added')![1];
+    onUserAdded(); await flush();
+    expect(sdk.stream.attachShareView).toHaveBeenCalledExactlyOnceWith(42);
+  });
+  it('recupera la pantalla al reconectar y descarta la fuente de otra sala', async () => {
+    sdk.client.getAllUser.mockReturnValue([{ userId: 42, bVideoOn: false, subsessionId: 'otra-sala' }, { userId: 43, bVideoOn: false }]);
+    sdk.stream.getActiveShareUserId.mockReturnValue(42);
+    launch('participant'); await flush();
+    expect(sdk.stream.attachShareView).not.toHaveBeenCalled();
+
+    sdk.stream.getActiveShareUserId.mockReturnValue(43);
+    const onConnection = sdk.client.on.mock.calls.find(([name]) => name === 'connection-change')![1];
+    onConnection({ state: 'Connected' }); await flush();
+    expect(sdk.stream.attachShareView).toHaveBeenCalledExactlyOnceWith(43);
+
+    sdk.stream.getActiveShareUserId.mockReturnValue(0);
+    onConnection({ state: 'Connected' }); await flush();
+    expect(sdk.stream.detachShareView).toHaveBeenCalledExactlyOnceWith(43);
+    expect(document.querySelector<HTMLElement>('.video-share')!.hidden).toBe(true);
+  });
+  it('permite escuchar sin micrófono y recupera el altavoz si se deniega el micrófono', async () => {
+    const post = vi.spyOn(window, 'postMessage');
+    launch('participant'); await flush();
+    command('listen'); command('listen'); await flush();
+    expect(sdk.stream.startAudio).toHaveBeenCalledExactlyOnceWith({ speakerOnly: true });
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'media', detail: { mic: false, camera: false } }), origin);
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'call-controls', detail: expect.objectContaining({ listening: true }) }), origin);
+
+    sdk.stream.startAudio.mockResolvedValueOnce({ type: 'USER_FORBIDDEN_MICROPHONE' });
+    command('toggle-mic'); await flush();
+    expect(sdk.stream.stopAudio).toHaveBeenCalledOnce();
+    expect(sdk.stream.startAudio).toHaveBeenLastCalledWith({ speakerOnly: true });
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'action-error' }), origin);
+  });
+  it('ofrece escuchar de nuevo si el navegador bloquea el audio automático', async () => {
+    const post = vi.spyOn(window, 'postMessage');
+    launch('participant'); await flush();
+    expect(sdk.stream.startAudio).toHaveBeenCalledExactlyOnceWith({ speakerOnly: true });
+
+    const onAudioBlocked = sdk.client.on.mock.calls.find(([name]) => name === 'auto-play-audio-failed')![1];
+    onAudioBlocked();
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'call-controls', detail: expect.objectContaining({ listening: false }) }), origin);
+    command('listen'); await flush();
+    expect(sdk.stream.stopAudio).toHaveBeenCalledOnce();
+    expect(sdk.stream.startAudio).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'call-controls', detail: expect.objectContaining({ listening: true }) }), origin);
+  });
   it('respeta una pausa existente sin reiniciar la grabación automáticamente', async () => {
     const recording = { getCloudRecordingStatus: vi.fn(() => 'Paused'), canStartRecording: vi.fn(() => true), startCloudRecording: vi.fn() };
     sdk.client.getRecordingClient.mockReturnValue(recording);
