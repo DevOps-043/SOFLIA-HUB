@@ -367,3 +367,12 @@ b9679f8b277a6afe8493790f8d34ce88a726d05e. Sin migración adicional. La nueva
 recuperación se comprobó en navegador local con transporte simulado; falta
 observar el despliegue automático y aplicarla al historial real. No se declara
 cerrada la reconciliación del plan de Academy ni la aprobación de materiales.
+
+Netlify confirmó publicado Architect b9679f8b (deploy
+6b1d839c10f97a0e7a073776). La recarga posterior del artefacto fue rechazada por
+la revisión automática del navegador por límite de uso, antes de ejecutar la
+acción. No se intentó otra vía de acceso ni se aplicó la recuperación histórica.
+El estado operativo confirmado sigue siendo revisión 13, recorrido 135 minutos,
+material de la sesión principal conservado y tres lecciones bloqueadas por
+vigencia. La recuperación de revisión 6 y la reconciliación del plan asíncrono
+quedan pendientes de acceso al navegador y revisión del contenido.
