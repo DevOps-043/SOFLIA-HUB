@@ -1,4 +1,5 @@
 import type { TaskScheduler } from '../task-scheduler';
+import { canonicalWhatsAppPhone, isLegacyWhatsAppTask, isWhatsAppTaskRecipient } from './legacy-whatsapp';
 
 export const TASK_SCHEDULER_TOOL_DECLARATIONS = [
   {
@@ -49,7 +50,7 @@ export async function handleTaskSchedulerTool(
     case 'list_scheduled_tasks':
       return listScheduledTasks(scheduler, phoneNumber);
     case 'delete_scheduled_task':
-      return deleteScheduledTask(scheduler, args.task_id);
+      return deleteScheduledTask(scheduler, args.task_id, phoneNumber);
     default:
       return { success: false, error: 'Herramienta de scheduler desconocida' };
   }
@@ -57,6 +58,9 @@ export async function handleTaskSchedulerTool(
 
 function createScheduledTask(scheduler: TaskScheduler, args: Record<string, any>, phoneNumber: string): any {
   try {
+    if (!canonicalWhatsAppPhone(phoneNumber)) {
+      return { success: false, error: 'Necesito un número de WhatsApp verificado para programar la tarea.' };
+    }
     const task = scheduler.scheduleTask(args.cron_expression, args.prompt, phoneNumber);
     return {
       success: true,
@@ -69,7 +73,7 @@ function createScheduledTask(scheduler: TaskScheduler, args: Record<string, any>
 }
 
 function listScheduledTasks(scheduler: TaskScheduler, phoneNumber: string): any {
-  const tasks = scheduler.getTasks(phoneNumber);
+  const tasks = scheduler.getTasks().filter((task) => isWhatsAppTaskRecipient(task, phoneNumber));
   return {
     success: true,
     count: tasks.length,
@@ -85,12 +89,18 @@ function listScheduledTasks(scheduler: TaskScheduler, phoneNumber: string): any 
   };
 }
 
-function deleteScheduledTask(scheduler: TaskScheduler, taskId: string): any {
-  const deleted = scheduler.deleteTask(taskId);
+async function deleteScheduledTask(scheduler: TaskScheduler, taskId: string, phoneNumber: string): Promise<{ success: boolean; message: string }> {
+  const task = scheduler.getTask(taskId);
+  if (!task || !isWhatsAppTaskRecipient(task, phoneNumber)) {
+    return { success: false, message: 'No encontré esa rutina entre tus programaciones de WhatsApp.' };
+  }
+  if (!isLegacyWhatsAppTask(task)) {
+    return { success: false, message: 'Puedes eliminar esa Skill pasiva en Integraciones de WhatsApp.' };
+  }
+
+  const success = await scheduler.cancelLegacyWhatsAppTask(task);
   return {
-    success: deleted,
-    message: deleted
-      ? `Tarea ${taskId} eliminada y cancelada con exito.`
-      : `No se encontro la tarea con ID ${taskId}`,
+    success,
+    message: success ? 'Rutina cancelada.' : 'No encontré esa rutina entre tus programaciones de WhatsApp.',
   };
 }

@@ -484,7 +484,11 @@ Archivo de entrada: 20 MB; lectura de texto: 200000 caracteres; expansión Offic
 32 MB / 2000 entradas ZIP, sin ZIP64 ni multidisco. Vista: 8 hojas, 500 filas,
 50 columnas y 10000 celdas en conjunto; 12 pestañas y dos lecturas simultáneas.
 Imágenes: 40 millones de píxeles de entrada y 2400 por lado de salida.
-PDF: 20 segundos de inicialización, 16 millones de píxeles por canvas y zoom 50–200%.
+PDF: 20 segundos de inicialización, 16 millones de píxeles por canvas, zoom
+manual de 15–300 % sujeto al límite de render y 20000 caracteres de texto por
+página bajo demanda. Edición PDF: hasta 100 anotaciones por borrador y 100
+caracteres WinAnsi por nota de texto, con revisión final de hasta 20 MB. Edición de
+fuente: hasta 200000 unidades UTF-16 por archivo UTF-8 completo. Las copias editadas requieren un destino que admita enlaces físicos.
 HTML: 12 rutas efímeras de 200000 caracteres ligadas al contexto, sin caché ni CORS.
 Copias externas: 12 retenidas y dos preparaciones simultáneas, con limpieza de
 mejor esfuerzo al cerrar; un cierre abrupto o un bloqueo de Office puede dejar

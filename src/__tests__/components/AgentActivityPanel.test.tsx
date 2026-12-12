@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ArtifactViewerProvider } from '../../components/artifacts/ArtifactViewerProvider';
+import { ArtifactViewerPanel } from '../../components/artifacts/ArtifactViewerPanel';
+import { artifactViewerService } from '../../services/artifact-viewer';
 import { AgentActivityButton } from '../../components/agents/AgentActivityButton';
 import { AgentActivityPanel } from '../../components/agents/AgentActivityPanel';
 import { AgentActivityProvider } from '../../components/agents/AgentActivityProvider';
@@ -22,7 +25,7 @@ function renderMonitor(navigation: { activeConversationId?: string; conversation
   let change!: (items: AgentActivity[]) => void; const remove = vi.fn();
   vi.spyOn(agentActivityService, 'subscribe').mockImplementation(listener => { change = listener; return remove; });
   vi.spyOn(agentActivityService, 'snapshot').mockResolvedValue([]);
-  const view = render(<AgentActivityProvider {...navigation}><AgentActivityButton /><AgentActivityPanel /></AgentActivityProvider>);
+  const view = render(<AgentActivityProvider {...navigation}><ArtifactViewerProvider><AgentActivityButton /><AgentActivityPanel /><ArtifactViewerPanel /></ArtifactViewerProvider></AgentActivityProvider>);
   return { view, remove, change: (items: AgentActivity[]) => act(() => change(items)) };
 }
 
@@ -47,7 +50,7 @@ it('Computer Use sin archivos no abre el panel ni deja tarjetas al abrirlo manua
   change([{ ...computer, sequence: 2, status: 'completed' }]);
   expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Ver archivos de SofLIA' }));
-  expect(screen.getByText('Tus archivos, a mano')).toBeInTheDocument();
+  expect(screen.getByText('Aún no hay archivos')).toBeInTheDocument();
   expect(screen.queryByText('Computer Use')).not.toBeInTheDocument();
   expect(screen.queryByText('Resultado disponible en el chat.')).not.toBeInTheDocument();
   change([computer, team('documento', 'chat')]);
@@ -110,7 +113,7 @@ it('muestra estado vacío compacto y permite cerrar con Escape', async () => {
   renderMonitor();
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: 'Ver archivos de SofLIA' }));
-  expect(screen.getByText('Tus archivos, a mano')).toBeInTheDocument();
+  expect(screen.getByText('Aún no hay archivos')).toBeInTheDocument();
   expect(screen.queryByText('Sin equipos activos')).not.toBeInTheDocument();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('complementary', { name: 'Archivos de SofLIA' })).not.toBeInTheDocument();
@@ -126,6 +129,57 @@ it('actualiza solo el estado global sin roles, operaciones ni contadores de agen
   expect(screen.getByText('Aportes preparados')).toBeInTheDocument();
   expect(screen.getByText(/su preparación no confirma que el entregable esté terminado/)).toBeInTheDocument();
 });
+it('abre un archivo local desde el panel y permite recuperarlo en el mismo chat', async () => {
+  renderMonitor();
+  await act(async () => {});
+  const file = { reference: { kind: 'local' as const, id: 'seleccionado' }, name: 'ideas.md', bytes: 50, extension: 'md' };
+  vi.spyOn(artifactViewerService, 'pick').mockResolvedValue(file);
+  vi.spyOn(artifactViewerService, 'preview').mockResolvedValue({ ...file, content: { kind: 'markdown', text: 'Texto del archivo', truncated: false } });
+  fireEvent.click(screen.getByRole('button', { name: 'Ver archivos de SofLIA' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Abrir archivo' }));
+  expect(await screen.findByText('Texto del archivo')).toBeInTheDocument();
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar visor' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Ver archivos de SofLIA' }));
+  fireEvent.click(screen.getByRole('button', { name: 'ideas.md' }));
+  expect(await screen.findByText('Texto del archivo')).toBeInTheDocument();
+});
+
+it('busca coincidencias por nombre de archivo en el ámbito seleccionado', async () => {
+  const { change } = renderMonitor({ activeConversationId: 'este-chat' });
+  await act(async () => {});
+  const entry = (id: string, conversationId: string, name: string): AgentActivity => ({
+    ...team(id, 'chat'),
+    execution: { id, status: 'completed', title: 'Trabajo ' + id, conversationId, summary: '', error: null, tokens: 0,
+      artifacts: [{ id: 'archivo', role: 'documento', name, format: 'txt', bytes: 20, hash: 'h', inputHash: 'i', verified: true }] },
+  });
+  change([entry('A', 'este-chat', 'resumen.txt'), entry('B', 'otro-chat', 'detalle.txt')]);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar archivos' }), { target: { value: 'DETALLE' } });
+  expect(screen.getByText('detalle.txt')).toBeInTheDocument();
+  expect(screen.queryByText('resumen.txt')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Este chat' }));
+  expect(screen.getByText('Sin coincidencias')).toBeInTheDocument();
+});
+
+it('combina el tipo de archivo y la búsqueda sin tildes y permite limpiar los filtros', async () => {
+  const { change } = renderMonitor();
+  await act(async () => {});
+  change([{ ...team('revision', 'chat'), execution: {
+    id: 'revision', status: 'completed', title: 'Resultados', conversationId: 'chat', summary: '', error: null, tokens: 0,
+    artifacts: [
+      { id: 'xlsx', role: 'documento', name: 'Revisión.xlsx', format: 'xlsx', bytes: 200, hash: 'h', inputHash: 'i', verified: true },
+      { id: 'md', role: 'documento', name: 'Revisión.md', format: 'md', bytes: 90, hash: 'h', inputHash: 'i', verified: true },
+    ],
+  } }]);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar archivos' }), { target: { value: 'revision' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tipo de archivo' }), { target: { value: 'data' } });
+  expect(screen.getByRole('button', { name: 'Abrir Revisión.xlsx' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Abrir Revisión.md' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tipo de archivo' }), { target: { value: 'images' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+  expect(screen.getByRole('button', { name: 'Abrir Revisión.md' })).toBeInTheDocument();
+});
+
 it('recuerda el ancho elegido y permite recuperarlo sin recargar el monitor', async () => {
   localStorage.removeItem('soflia:files-panel-width');
   const { change } = renderMonitor(); await act(async () => {}); change([team('ancho', 'chat')]);

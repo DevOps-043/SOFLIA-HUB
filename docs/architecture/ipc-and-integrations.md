@@ -350,7 +350,7 @@ aprobación fabricada del renderer. El servicio comprueba capacidad, política,
 perfil y control humano; el borrado pregunta en main. Responde con biblioteca
 versionada, cancelación o error saneado. No existe IPC de ejecución de atajos.
 
-La allowlist actual contiene 551 canales derivados de cinco arrays (86, 52, 63, 162 y 188). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
+La allowlist actual contiene 555 canales derivados de cinco arrays (86, 54, 63, 162, 190). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
 el catalogo y su validador deben actualizarse juntos.
 
 | Namespace | Canales | Proposito |
@@ -361,7 +361,8 @@ el catalogo y su validador deben actualizarse juntos.
 | `memory` | 14 | contexto, facts y skills |
 | `orb` | 19 | dictado, TTS, apertura, comandos humanos del navegador y ventana flotante |
 | `monitoring`, `gmail`, `remote-node` | 13 cada uno | actividad; correo; host remoto |
-| `meeting`, `whatsapp` | 12 cada uno | runs/approvals/sync; conexion/config/status |
+| `meeting` | 12 | runs, aprobaciones y sincronización |
+| `whatsapp` | 14 | conexión, configuración, estado y rutinas locales heredadas |
 | `meeting-live` | 11 | audio, segmentos, deteccion y estado live |
 | `channels` | 10 | hub multicanal (WhatsApp y Telegram) |
 | `passive-skills` | 3 | consulta, alta y baja de Skills pasivas |
@@ -1111,8 +1112,8 @@ recuperación: [aislamiento de chats](chat-context-isolation.md).
 <!-- evidence: electron/preload/artifact-viewer-api.ts -->
 <!-- evidence: src/services/artifact-viewer.ts -->
 
-`artifact-viewer:preview`, `pick`, `open-external` y `save-copy` son cuatro
-operaciones cerradas del frame principal del Hub. El contrato compartido vive
+`artifact-viewer:preview`, `pick`, `open-external`, `save-copy`, `edit-source`
+y `save-edited-copy` son operaciones cerradas del frame principal del Hub. El contrato compartido vive
 en `src/shared/artifact-viewer.ts`. El visor resuelve referencias de equipo
 (trabajo/archivo UUID) o IDs efímeros de archivos elegidos en el selector nativo.
 No acepta rutas desde IPC ni devuelve rutas del disco. Autorización y generación
@@ -1130,11 +1131,21 @@ un preámbulo inmutable cierra WebRTC y main bloquea navegación. Word usa el mi
 en modo de lectura con scripts denegados. PDF usa PDF.js en un worker local e imágenes
 se decodifican en main. Los blobs de imágenes se revocan y el worker PDF se destruye al desmontar su vista.
 
-Guardar copia usa un selector nativo y creación exclusiva, sin sobrescribir
-originales. Abrir fuera requiere una acción explícita y un formato permitido;
-La apertura externa usa una copia temporal de los bytes verificados, evitando
-la sustitución de la ruta original. HTML permanece en el sandbox. No hay
-edición Office ni ejecución de binarios.
+Guardar copia usa un selector nativo y creación exclusiva. La edición admite
+MD, TXT, JSON, CSV, HTML y HTM completos en UTF-8. Guarda una nueva copia de la
+misma extensión y la abre por referencia local. Main valida formato, contenido,
+hash y sesión de nuevo al volver del selector. Publica los bytes preparados con
+un enlace exclusivo en el directorio elegido, que debe admitir enlaces
+físicos. El borrador vive en memoria en el ámbito del chat. En PDF, el worker
+local serializa anotaciones de texto y resaltado como una revisión incremental.
+`save-edited-copy` también admite esa revisión en un `Uint8Array` de hasta 20 MB.
+Main comprueba el prefijo idéntico al PDF autorizado y el puntero final de la
+revisión. Office e imágenes se abren en modo lectura. El PDF ofrece ajuste al ancho y a página
+completa, zoom, navegación y texto por página bajo demanda.
+
+Abrir fuera requiere una acción explícita y un formato permitido. La apertura
+externa usa una copia temporal de los bytes verificados. HTML permanece en el
+sandbox.
 Véase [especificación del visor](../../openspec/changes/preview-generated-artifacts/specs/artifact-preview/spec.md).
 
 ## Selector local de pantalla
@@ -1240,6 +1251,9 @@ La gestión de proyectos añade operaciones de dominio para tareas, comentarios,
 Los handlers heredados comparten el control de concurrencia y autorización del
 Hub. Las operaciones del dispositivo requieren sesión y organización vigentes
 y rol owner/admin. Iniciar WhatsApp abre el emparejamiento del proveedor.
+`whatsapp:list-legacy-routines` consulta identificador, cron, fecha de fin y
+estado sin depender de la conexión de WhatsApp. `whatsapp:cancel-legacy-routine`
+valida el identificador y solicita aprobación nativa antes de persistir la baja.
 Guardar la personalización, reducir acceso y probar la conexión de Telegram
 son operaciones directas. Ajustes guarda los permisos de cada número juntos.
 Main solicita confirmación si se conceden permisos, cambia el número maestro,

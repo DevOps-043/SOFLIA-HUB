@@ -16,6 +16,8 @@ export function buildConfirmationDescription(
   toolArgs: Record<string, any>,
 ): string {
   switch (toolName) {
+    case 'delete_scheduled_task':
+      return `Cancelar la rutina programada ${String(toolArgs.task_id || '')}`;
     case 'delete_item':
       return `🗑️ Eliminar: ${toolArgs.path}`;
     case 'send_email':

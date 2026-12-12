@@ -7,11 +7,14 @@ import { assertCommunicationOperation, withoutCommunicationOperation } from './c
 import { legacyAccess, legacyGroup, legacyHistory, legacyNumbers, legacyPersonalization } from './communication-hub/legacy-contract';
 import { publicWhatsAppStatus, WhatsAppEventViewers } from './communication-hub/whatsapp-event-viewers';
 import { reviewWhatsAppAccess, reviewWhatsAppAllowedNumbers, reviewWhatsAppGroups } from './communication-hub/whatsapp-approval';
+import type { TaskScheduler } from './task-scheduler';
+import { isLegacyTaskId, isLegacyWhatsAppTask } from './task-scheduler/legacy-whatsapp';
 import type { WhatsAppConfig } from './whatsapp/types';
 
 interface Services {
   waService: WhatsAppService;
   communicationHubService?: CommunicationHubService;
+  taskScheduler?: TaskScheduler;
   dailyBriefingService?: { updateConfig(config: { ownerNumber: string }): unknown };
 }
 export function registerWhatsAppHandlers(services: Services, windows: () => (BrowserWindow | null)[], initAgent: (key: string) => void): void {
@@ -62,6 +65,26 @@ export function registerWhatsAppHandlers(services: Services, windows: () => (Bro
   });
   gateway.register('whatsapp:disconnect', 0, () => change(() => waService.disconnect(), () => 'Desconectar WhatsApp de este dispositivo.'));
   gateway.register('whatsapp:get-status', 0, async (_args, _actor, event) => { await authorize(); assertCommunicationOperation(); const status = publicWhatsAppStatus(waService.getStatus()); viewers.enroll(event); return status; });
+  gateway.register('whatsapp:list-legacy-routines', 0, async () => {
+    await authorize();
+    if (!services.taskScheduler) throw new Error('Planificador de WhatsApp no disponible.');
+    return { success: true, routines: services.taskScheduler.listLegacyWhatsAppRoutines() };
+  });
+  gateway.register('whatsapp:cancel-legacy-routine', 1, async ([id]) => {
+    if (!isLegacyTaskId(id)) throw new Error('Identificador de rutina no válido.');
+    const scheduler = services.taskScheduler;
+    if (!scheduler || !hub) throw new Error('Planificador de WhatsApp no disponible.');
+    let task: ReturnType<TaskScheduler['getTask']> = null;
+    await authorize(() => {
+      const routine = scheduler.getTask(id);
+      if (!routine || !isLegacyWhatsAppTask(routine)) return undefined;
+      task = routine;
+      return `Cancelar la rutina de WhatsApp ${id} y retirarla del dispositivo.`;
+    });
+    if (!task) return { success: true, cancelled: false };
+    assertCommunicationOperation();
+    return { success: true, cancelled: await scheduler.cancelLegacyWhatsAppTask(task) };
+  });
   gateway.register('whatsapp:get-conversation-history', 1, async (args, actor) => { const filters = legacyHistory(args[0], actor); await authorize(); assertCommunicationOperation(); return { success: true, data: await withoutCommunicationOperation(() => waService.getConversationHistory(filters)) }; });
   gateway.register('whatsapp:get-conversation-history-stats', 1, async (args, actor) => { communicationActor(args[0], actor); await authorize(); assertCommunicationOperation(); return { success: true, data: await withoutCommunicationOperation(() => waService.getConversationHistoryStats()) }; });
   gateway.register('whatsapp:set-allowed-numbers', 2, async (args, actor) => {

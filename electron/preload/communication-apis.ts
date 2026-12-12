@@ -11,6 +11,8 @@ export function exposeWhatsAppApi(bridge: PreloadBridge, ipc: SafeIpc): void {
     connect: () => safeInvoke('whatsapp:connect'),
     disconnect: () => safeInvoke('whatsapp:disconnect'),
     getStatus: () => safeInvoke('whatsapp:get-status'),
+    listLegacyRoutines: () => safeInvoke('whatsapp:list-legacy-routines'),
+    cancelLegacyRoutine: (id) => safeInvoke('whatsapp:cancel-legacy-routine', id),
     getConversationHistory: (filters) => safeInvoke('whatsapp:get-conversation-history', filters ? { ...filters, since: filters.since instanceof Date ? filters.since.getTime() : filters.since, until: filters.until instanceof Date ? filters.until.getTime() : filters.until } : undefined),
     getConversationHistoryStats: (actor) => safeInvoke('whatsapp:get-conversation-history-stats', actor),
     setAllowedNumbers: (numbers, actor) => safeInvoke('whatsapp:set-allowed-numbers', numbers, actor),

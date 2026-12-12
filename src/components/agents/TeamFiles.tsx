@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { BackgroundArtifact } from '../../shared/background-teams';
 import { referenceKey, useArtifactViewer } from '../artifacts/artifact-viewer-context';
 import { ArtifactFileIcon } from '../artifacts/ArtifactFileIcon';
-import { artifactFormat } from '../artifacts/artifact-format';
+import { artifactFormat, artifactSize } from '../artifacts/artifact-format';
 import { useAgentActivityPanel } from './agent-activity-context';
 import { ArrowUpRight } from './activity-icons';
 export function TeamFiles({ jobId, files, compact = false }: { jobId: string; files: BackgroundArtifact[]; compact?: boolean }) {
@@ -16,13 +16,13 @@ export function TeamFiles({ jobId, files, compact = false }: { jobId: string; fi
     activity?.setOpen(false);
   };
   return <div className="team-files">
-    <div className="team-section-heading"><span>Archivos</span><span className="team-count">{files.length}</span></div>
+    {!compact && <div className="team-section-heading"><span>Archivos</span><span className="team-count">{files.length}</span></div>}
     <ul aria-label="Archivos del trabajo" className={compact ? 'team-file-grid compact' : 'team-file-grid'}>
       {files.map(file => <li key={file.id}><button type="button" disabled={!file.verified} aria-label={'Abrir ' + file.name}
         aria-current={viewer?.selected && referenceKey(viewer.selected) === referenceKey({ kind: 'team', jobId, artifactId: file.id }) ? 'true' : undefined}
         className="team-file-card" onClick={() => void open(file)}>
         <ArtifactFileIcon extension={file.format} />
-        <span className="team-file-copy"><strong title={file.name}>{file.name}</strong><span>{artifactFormat(file.format).label} · {Math.max(1, Math.ceil(file.bytes / 1024))} KB{!file.verified ? ' · Preparando' : ''}</span></span>
+        <span className="team-file-copy"><strong title={file.name}>{file.name}</strong><span>{artifactFormat(file.format).label} · {artifactSize(file.bytes)}{!file.verified ? ' · Preparando' : ''}</span></span>
         <span className="team-file-open"><ArrowUpRight size={15} /></span>
       </button></li>)}
     </ul>

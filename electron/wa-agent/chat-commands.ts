@@ -13,6 +13,7 @@ import { getSkillWorkspaceService } from '../skill-workspace/shared-instance';
 import { PRESENTACIONES_SKILL_ID } from '../../src/shared/skills/presentaciones-skill';
 import { WA_MODEL } from './constants';
 import { handleActivationCommand } from './chat-commands/activation';
+import { handleLegacyRoutinesCommand } from './chat-commands/legacy-routines';
 import { buildHelpText } from './chat-commands/help';
 import { handlePermissionsCommand } from './chat-commands/permissions';
 import { handleProfileCommand } from './chat-commands/profile';
@@ -69,6 +70,10 @@ export async function handleChatCommand(context: ChatCommandContext): Promise<st
     case '/permisos':
     case '/permisoswa':
       return handlePermissionsCommand(context, args);
+
+    case '/tareas':
+    case '/cancelar-tarea':
+      return handleLegacyRoutinesCommand(context.agent.taskScheduler, context.jid, context.senderNumber, context.isGroup, cmd, args);
 
     case '/skills':
       return await buildSkillsCommandText(context.isGroup, context.userId);

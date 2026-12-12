@@ -35,9 +35,11 @@ export async function loadScheduledTasks(statePath: string): Promise<Map<string,
 }
 
 export async function saveScheduledTasks(statePath: string, tasks: Iterable<ScheduledTaskInfo>): Promise<void> {
+  const temporal = `${statePath}.${process.pid}.tmp`;
   try {
-    await fs.writeFile(statePath, JSON.stringify(Array.from(tasks), null, 2), 'utf-8');
-  } catch (err: any) {
-    console.error('[TaskScheduler] Error guardando estado:', err.message);
+    await fs.writeFile(temporal, JSON.stringify(Array.from(tasks), null, 2), 'utf-8');
+    await fs.rename(temporal, statePath);
+  } finally {
+    await fs.rm(temporal, { force: true }).catch(() => {});
   }
 }

@@ -23,6 +23,7 @@ export async function requestWhatsAppToolConfirmation(params: {
     }, 60000);
 
     params.pendingConfirmations.set(params.senderNumber, {
+      jid: params.jid,
       toolName: params.toolName,
       args: params.args,
       resolve,

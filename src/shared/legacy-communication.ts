@@ -106,10 +106,19 @@ export interface WhatsAppStatus {
   groupPersonalizations: Record<string, WhatsAppAgentPersonalization>;
 }
 
+export interface WhatsAppLegacyRoutine {
+  id: string;
+  cronExpression: string;
+  endsOn: string | null;
+  status: 'active' | 'expired';
+}
+
 export interface WhatsAppApi {
       connect: () => Promise<{ success: boolean; error?: string }>;
       disconnect: () => Promise<{ success: boolean; error?: string }>;
       getStatus: () => Promise<WhatsAppStatus>;
+      listLegacyRoutines: () => Promise<{ success: boolean; routines?: WhatsAppLegacyRoutine[]; error?: string }>;
+      cancelLegacyRoutine: (id: string) => Promise<{ success: boolean; cancelled?: boolean; error?: string }>;
       getConversationHistory: (filters?: WhatsAppConversationHistoryFilters) => Promise<{ success: boolean; data?: WhatsAppConversationHistoryEvent[]; error?: string }>;
       getConversationHistoryStats: (actor?: { userId?: string | null; organizationId?: string | null }) => Promise<{ success: boolean; data?: WhatsAppConversationHistoryStats; error?: string }>;
       setAllowedNumbers: (numbers: string[], actor?: { userId?: string | null; organizationId?: string | null }) => Promise<{ success: boolean; error?: string }>;

@@ -8,6 +8,9 @@ const formats: Record<string, { family: string; label: string; mark: string }> =
   html: { family: 'code', label: 'Aplicación HTML', mark: '</>' }, htm: { family: 'code', label: 'Aplicación HTML', mark: '</>' },
   json: { family: 'code', label: 'JSON', mark: '{}' },
 };
+export function artifactSize(bytes: number): string {
+  return bytes < 1024 ? bytes + ' B' : Math.ceil(bytes / 1024) + ' KB';
+}
 export function artifactFormat(extension: string) {
   const ext = extension.toLowerCase().replace(/^\./, '');
   return formats[ext] ?? (/^(png|jpe?g|webp|gif)$/.test(ext)

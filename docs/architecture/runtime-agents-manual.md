@@ -1619,6 +1619,23 @@ que revertir no pierda la programación.
 soporta `runOnce` con `scheduledFor` (verifica el minuto exacto y purga tareas
 vencidas más de 60 s), y emite `task-triggered`.
 
+Las rutinas heredadas de WhatsApp (`legacy_prompt`) viven en este dispositivo.
+Un administrador puede ver el ID, el cron y el vencimiento en **Integraciones →
+WhatsApp → Personalización y Flujos → Rutinas anteriores de WhatsApp**. Con el
+canal desconectado, la tarjeta aparece junto a la opción para vincularlo. La baja
+requiere confirmación nativa, cancela el cron y guarda el estado local.
+
+En un chat privado, el destinatario puede escribir `/tareas` y cancelar una de
+sus rutinas con `/cancelar-tarea ID`, seguido de `/cancelar-tarea ID confirmar`.
+La comprobación usa el número de WhatsApp completo, con equivalencia entre
+los prefijos mexicanos `+52` y `+521` para el mismo número. Los grupos quedan
+fuera de esta gestión.
+
+Si una de estas rutinas recurrentes termina con «Después del [día] de [mes] de
+[año], detén el monitoreo», el planificador detiene su cron a partir del día
+siguiente en la zona horaria local. La rutina vencida queda disponible para
+retirarla.
+
 **Ejecución y entrega.** `main/service-events.ts` ejecuta el prompt con
 `handleScheduledWhatsAppTask` (`skipConfirmations`, porque el usuario ya autorizó
 la tarea al programarla) y ese ejecutor **devuelve el texto en vez de enviarlo**:

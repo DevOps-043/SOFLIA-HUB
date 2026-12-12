@@ -4,6 +4,8 @@ import { app } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
+import type { WhatsAppLegacyRoutine } from '../src/shared/legacy-communication';
+import { hasLegacyWhatsAppTaskExpired, isLegacyTaskId, isLegacyWhatsAppTask, legacyWhatsAppEndDate } from './task-scheduler/legacy-whatsapp';
 import { normalizeScheduledTask } from './task-scheduler/normalizer';
 import { loadScheduledTasks, saveScheduledTasks } from './task-scheduler/state-store';
 import type { ScheduledTaskCreateInput, ScheduledTaskInfo } from './task-scheduler/types';
@@ -20,6 +22,7 @@ export class TaskScheduler extends EventEmitter {
   private statePath: string;
   private tasks: Map<string, ScheduledTaskInfo> = new Map();
   private activeJobs: Map<string, ScheduledTask> = new Map();
+  private pendingWrite: Promise<void> = Promise.resolve();
 
   constructor() {
     super();
@@ -58,6 +61,9 @@ export class TaskScheduler extends EventEmitter {
     }
 
     const existing = input.id ? this.tasks.get(input.id) : undefined;
+    if (existing?.kind === 'legacy_prompt' && input.kind !== 'legacy_prompt') {
+      throw new Error('La programación heredada se administra desde WhatsApp.');
+    }
     const now = new Date().toISOString();
     const task = normalizeScheduledTask({
       ...existing,
@@ -70,7 +76,7 @@ export class TaskScheduler extends EventEmitter {
     this.tasks.set(task.id, task);
     this.startCronJob(task);
     void this.persistState();
-    console.log(`[TaskScheduler] Tarea programada: ${task.id} -> "${task.prompt}" [${task.cronExpression}]`);
+    console.log(`[TaskScheduler] Tarea programada: ${task.id} [${task.cronExpression}]`);
     return task;
   }
 
@@ -88,30 +94,64 @@ export class TaskScheduler extends EventEmitter {
     this.tasks.delete(taskId);
     void this.persistState();
 
-    const job = this.activeJobs.get(taskId);
-    if (job) {
-      job.stop();
-      this.activeJobs.delete(taskId);
-    }
+    this.stopCronJob(taskId);
     console.log(`[TaskScheduler] Tarea eliminada: ${taskId}`);
+    return true;
+  }
+
+  listLegacyWhatsAppRoutines(): WhatsAppLegacyRoutine[] {
+    return this.getTasks()
+      .filter((task) => isLegacyWhatsAppTask(task) && isLegacyTaskId(task.id))
+      .map((task) => ({
+        id: task.id,
+        cronExpression: task.cronExpression,
+        endsOn: legacyWhatsAppEndDate(task)?.toLocaleDateString('es-MX') ?? null,
+        status: hasLegacyWhatsAppTaskExpired(task) ? 'expired' : 'active',
+      }));
+  }
+
+  async cancelLegacyWhatsAppTask(task: ScheduledTaskInfo): Promise<boolean> {
+    if (!isLegacyWhatsAppTask(task) || this.tasks.get(task.id) !== task) return false;
+
+    this.tasks.delete(task.id);
+    this.stopCronJob(task.id);
+    try {
+      await this.persistState();
+    } catch {
+      if (!this.tasks.has(task.id)) {
+        this.tasks.set(task.id, task);
+        this.startCronJob(task);
+        void this.persistState();
+      }
+      throw new Error('No se pudo guardar la cancelación de la rutina.');
+    }
+    console.log(`[TaskScheduler] Rutina de WhatsApp cancelada: ${task.id}`);
     return true;
   }
 
   async stop(): Promise<void> {
     for (const job of this.activeJobs.values()) job.stop();
     this.activeJobs.clear();
+    await this.pendingWrite;
     console.log('[TaskScheduler] Todos los jobs han sido detenidos.');
   }
 
   private startCronJob(task: ScheduledTaskInfo): void {
-    this.activeJobs.get(task.id)?.stop();
+    this.stopCronJob(task.id);
+    if (hasLegacyWhatsAppTaskExpired(task)) return;
+
     const job = cron.schedule(task.cronExpression, () => {
       const now = new Date();
+      if (this.tasks.get(task.id) !== task) return;
+      if (hasLegacyWhatsAppTaskExpired(task, now)) {
+        this.stopCronJob(task.id);
+        return;
+      }
       if (task.runOnce && task.scheduledFor && !isScheduledForCurrentMinute(task.scheduledFor, now)) {
         if (isExpiredRunOnceTask(task, now)) this.deleteTask(task.id);
         return;
       }
-      console.log(`[TaskScheduler] Disparando tarea diferida: ${task.id} - "${task.prompt}"`);
+      console.log(`[TaskScheduler] Disparando tarea diferida: ${task.id}`);
       task.lastRun = new Date().toISOString();
       task.updatedAt = task.lastRun;
       this.tasks.set(task.id, task);
@@ -124,8 +164,18 @@ export class TaskScheduler extends EventEmitter {
     this.activeJobs.set(task.id, job);
   }
 
+  private stopCronJob(taskId: string): void {
+    this.activeJobs.get(taskId)?.stop();
+    this.activeJobs.delete(taskId);
+  }
+
   private persistState(): Promise<void> {
-    return saveScheduledTasks(this.statePath, this.tasks.values());
+    const snapshot = Array.from(this.tasks.values(), (task) => ({ ...task }));
+    const write = this.pendingWrite.then(() => saveScheduledTasks(this.statePath, snapshot));
+    this.pendingWrite = write.catch(() => {
+      console.error('[TaskScheduler] No se pudo guardar el estado local.');
+    });
+    return write;
   }
 }
 
