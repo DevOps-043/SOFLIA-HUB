@@ -11,6 +11,16 @@ const joinFailures = {
   espera: 'Learning no completó la solicitud de audio y video en 25 segundos.',
 };
 const integrationUnavailable = 'El estudio de Learning todavía no está habilitado para Soflia Hub.';
+const videoSdkSetup = 'El administrador de Soflia debe completar la configuración de Video SDK en Learning para conectar el aula.';
+const videoSdkAccountChanged = 'La sesión se preparó con otra cuenta de Video SDK. El administrador de Soflia debe volver a preparar su conexión audiovisual.';
+const zoomAccountAuth = 'Learning no pudo autenticarse con la cuenta audiovisual de Soflia. El administrador debe revisar sus credenciales.';
+const learningInternal = 'Learning tuvo un error interno al preparar la conexión. Vuelve a intentar; si continúa, el administrador debe revisar los registros de Learning.';
+/** Texto de diagnóstico para el registro local: sin saltos, controles ni longitud excesiva. */
+function diagnostic(value: unknown) {
+  if (typeof value !== 'string') return undefined;
+  const printable = Array.from(value, (character) => { const code = character.charCodeAt(0); return code < 32 || code === 127 ? ' ' : character; }).join('');
+  return printable.replace(/\s+/g, ' ').trim().slice(0, 200);
+}
 const knownJoinUnavailableErrors: Record<string, string> = {
   'Soflia debe verificar privacidad y retención de la grabación del proveedor antes de habilitar webinars.': 'Actualiza Learning para habilitar la aceptación del aviso de grabación desde el Hub.',
   'Verifica privacidad, retención y grabación cloud de la cuenta Video SDK antes de activarla.': 'El administrador de Soflia debe verificar la privacidad, retención y grabación en la nube para activar el aula.',
@@ -24,6 +34,27 @@ const knownJoinUnavailableErrors: Record<string, string> = {
   'Zoom alcanzó su límite de solicitudes. Espera antes de volver a intentar la operación.': 'El servicio audiovisual alcanzó su límite de solicitudes. Espera un momento antes de conectar de nuevo.',
   'No se pudo acceder al módulo In Live. Verifica su configuración.': 'Learning no pudo consultar los datos necesarios para conectar esta sesión. El administrador de Soflia debe revisar el servicio.',
   'No se pudo verificar la organización': 'Learning no pudo consultar la organización de esta sesión. El administrador de Soflia debe revisar el servicio.',
+  // Mensajes vigentes de Learning/Academy para el ingreso audiovisual (verificados en su código).
+  'Falta configurar Meeting SDK en SofLIA Academy': 'La conexión audiovisual aún no está configurada en Learning. El administrador de Soflia debe completar la configuración para habilitar el ingreso.',
+  'El par JWT de Video SDK está incompleto.': videoSdkSetup,
+  'El proveedor audiovisual configurado no es válido.': videoSdkSetup,
+  'La cuenta Video SDK no coincide con la del aula.': videoSdkAccountChanged,
+  'La cuenta Video SDK del aula cambió.': videoSdkAccountChanged,
+  'No se encontraron los datos requeridos': 'Learning no encontró la conexión audiovisual preparada para esta sesión. El administrador de Soflia debe revisar su programación.',
+  'No hay anfitrión disponible.': 'No hay una cuenta anfitriona disponible para esta sesión. El administrador de Soflia debe revisar la programación.',
+  'No fue posible autenticar la cuenta de Zoom': zoomAccountAuth,
+  'Zoom no devolvió un token administrativo válido': zoomAccountAuth,
+  'Zoom no devolvió un acceso válido a la sesión': 'El servicio audiovisual no devolvió un acceso válido a la sesión. Vuelve a intentar en un momento.',
+  'Video SDK rechazó la operación. Revisa credenciales, permisos y grabación cloud de la cuenta.': 'El servicio audiovisual rechazó la conexión. El administrador de Soflia debe revisar credenciales, permisos y grabación en la nube de la cuenta.',
+  'No se pudo consultar el aula Video SDK.': learningInternal,
+  'No se pudo registrar la confirmación de Video SDK.': learningInternal,
+  'No se pudo completar la operación In Live': learningInternal,
+};
+/** Fallos de Learning en lectura y comandos del estudio (no en el ingreso audiovisual). */
+const knownStudioUnavailableErrors: Record<string, string> = {
+  'No se pudo acceder al módulo In Live. Verifica su configuración.': 'Learning no pudo consultar los datos del estudio. Vuelve a intentar en un momento.',
+  'No se pudo completar la operación In Live': 'Learning tuvo un error interno en el estudio. Vuelve a intentar en un momento.',
+  'No se pudo guardar el estado de la sesión': 'Learning no pudo guardar el cambio en la sesión. Vuelve a intentar.',
 };
 const knownErrors: Record<string, string> = {
   'La sesión ya tiene trabajo de participantes. Conserva el paquete vigente.': 'La sesión ya tiene trabajo de participantes. Conserva el paquete vigente.',
@@ -75,9 +106,10 @@ export async function requestLearningStudio(input: unknown, deps: { baseUrl: str
     const response = await (deps.fetcher || fetch)(endpoint, { method: 'POST', redirect: 'error', cache: 'no-store', signal, headers, body });
     status = response.status;
     if (!response.ok) {
-      if (joining && status >= 500) log.warn({ fase: 'http', status }, 'Falló la autorización audiovisual de Learning');
       let error = response.status === 409 ? 'El estado cambió. Se actualizará el panel; revisa la acción antes de reintentar.' : response.status === 404 || response.status === 405 ? integrationUnavailable : response.status === 429 ? 'Espera un momento antes de continuar.' : response.status >= 500 ? 'No se pudo conectar el estudio. Revisa la configuración de Learning.' : 'Learning no autorizó esta operación.';
       const detail = await readLearningResponse(response, 4096).catch(() => null) as { error?: unknown } | null;
+      // El motivo de Learning queda en el registro local para diagnosticar; la interfaz solo muestra textos conocidos.
+      if (status >= 500) log.warn({ fase: 'http', status, operacion: operation.type, detalle: diagnostic(detail?.error) }, joining ? 'Falló la autorización audiovisual de Learning' : 'Learning no completó una operación del estudio');
       if (response.status === 401) {
         // El filtro de cookies web puede rechazar una ruta aún sin habilitar para bearer.
         if (detail?.error === 'UNAUTHENTICATED') return { success: false, code: 'unavailable', error: integrationUnavailable };
@@ -85,7 +117,9 @@ export async function requestLearningStudio(input: unknown, deps: { baseUrl: str
       }
       if (response.status === 404 && detail?.error === 'Sesión no encontrada') return { success: false, code: 'access_denied', error: 'Esta sesión ya no está disponible en tu organización.' };
       if (typeof detail?.error === 'string') {
-        if (joining && status === 503 && Object.prototype.hasOwnProperty.call(knownJoinUnavailableErrors, detail.error)) error = knownJoinUnavailableErrors[detail.error];
+        if (joining && status >= 500 && Object.prototype.hasOwnProperty.call(knownJoinUnavailableErrors, detail.error)) error = knownJoinUnavailableErrors[detail.error];
+        else if (joining && status >= 500 && /^Configura [A-Z0-9_]{3,64} (en Learning para habilitar Video SDK|para activar Zoom)\.?$/.test(detail.error)) error = videoSdkSetup;
+        else if (status >= 500 && Object.prototype.hasOwnProperty.call(knownStudioUnavailableErrors, detail.error)) error = knownStudioUnavailableErrors[detail.error];
         else if (Object.prototype.hasOwnProperty.call(knownErrors, detail.error)) error = knownErrors[detail.error];
       }
       return { success: false, code: response.status === 429 ? 'rate_limited' : response.status === 409 ? 'conflict' : response.status >= 500 || [404, 405, 429].includes(response.status) ? 'unavailable' : 'access_denied', error };

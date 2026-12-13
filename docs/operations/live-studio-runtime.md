@@ -275,3 +275,20 @@ Aplicar también la migración revisada 20261103120000_live_studio_participation
 En la salida activa, Añadir cámara al programa solicita una captura local; Quitar cámara la libera. Rótulo en pantalla modifica solo el canvas. Activar audio de videos prepara una pista aislada para Video SDK: hacerlo antes de pulsar Compartir. Al cambiar escena se conserva esa pista y al silenciar el programa su ganancia queda en cero. No se solicita audio del sistema ni se agregan permisos IPC.
 
 Los controles de transición históricos fueron retirados de la interfaz compacta: la selección de escena realiza un corte y conserva la salida continua. No es necesario restaurar esa interfaz para usar composición.
+
+## Diagnóstico de «No se pudo conectar el estudio»
+
+Ese aviso es genérico: Learning respondió 5xx con un motivo que el Hub no
+reconoce. La interfaz solo muestra motivos conocidos de Learning y Academy,
+como la configuración de Meeting SDK o Video SDK, la cuenta Video SDK, la
+autenticación con Zoom o un error interno.
+
+El proceso principal registra cada 5xx con el código, la operación y el motivo
+saneado (máximo 200 caracteres) en `learning-studio`:
+
+- `Falló la autorización audiovisual de Learning` para el ingreso.
+- `Learning no completó una operación del estudio` para lecturas y comandos.
+
+Con ese motivo se identifica la causa en Learning (variables de entorno,
+credenciales `live_video_credentials` o migraciones pendientes) sin exponer
+detalles en la interfaz.

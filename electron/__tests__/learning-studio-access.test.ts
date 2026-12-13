@@ -116,6 +116,25 @@ describe('frontera HTTP del estudio', () => {
       success: false, code: 'unavailable', error: 'No se pudo conectar el estudio. Revisa la configuración de Learning.',
     });
   });
+  it.each([
+    [503, 'Falta configurar Meeting SDK en SofLIA Academy', 'La conexión audiovisual aún no está configurada en Learning'],
+    [503, 'Configura ZOOM_VIDEO_SDK_KEY en Learning para habilitar Video SDK.', 'configuración de Video SDK en Learning'],
+    [503, 'La cuenta Video SDK no coincide con la del aula.', 'otra cuenta de Video SDK'],
+    [502, 'Video SDK rechazó la operación. Revisa credenciales, permisos y grabación cloud de la cuenta.', 'rechazó la conexión'],
+    [502, 'No fue posible autenticar la cuenta de Zoom', 'no pudo autenticarse'],
+    [500, 'No se pudo completar la operación In Live', 'error interno'],
+  ])('traduce el motivo real de Learning al conectar (%s: %s)', async (status, error, expected) => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error }), { status }));
+    const result = await requestLearningStudio({ ...input, operation: { type: 'zoom' } }, { ...deps, fetcher });
+    expect(result).toMatchObject({ success: false, code: 'unavailable', error: expect.stringContaining(expected) });
+  });
+  it('explica fallos de Learning al leer el estudio sin exponer detalles desconocidos', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'No se pudo acceder al módulo In Live. Verifica su configuración.' }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'detalle interno' }), { status: 503 }));
+    expect(await requestLearningStudio(input, { ...deps, fetcher })).toMatchObject({ error: 'Learning no pudo consultar los datos del estudio. Vuelve a intentar en un momento.' });
+    expect(await requestLearningStudio(input, { ...deps, fetcher })).toMatchObject({ error: 'No se pudo conectar el estudio. Revisa la configuración de Learning.' });
+  });
   it('distingue una respuesta audiovisual incompatible de un fallo de transporte', async () => {
     const request = { ...input, operation: { type: 'zoom' } };
     const fetcher = vi.fn()
