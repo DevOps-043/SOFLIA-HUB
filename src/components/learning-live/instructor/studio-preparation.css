@@ -37,3 +37,10 @@
 .instructor-studio .studio-preparation-publish { display: flex; justify-content: center; align-items: center; gap: 7px; width: 100%; padding: 10px; border: 1px solid var(--studio-border); border-radius: 7px; background: var(--studio-inset); font-size: 11px; }
 .studio-preparation-publish svg { width: 14px; height: 14px; flex-shrink: 0; }
 .instructor-studio .studio-preparation-publish:hover:not(:disabled) { border-color: var(--studio-accent); }
+
+/* Acceso al teleprompter flotante (guion privado del instructor). */
+.studio-teleprompter-launch { display: grid; gap: 6px; margin: 0 0 14px; padding: 10px; border: 1px solid var(--studio-border); border-radius: 10px; background: var(--studio-inset); }
+.studio-teleprompter-launch button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--studio-accent); border-radius: 8px; color: var(--studio-accent); background: transparent; font-size: 12px; font-weight: 650; cursor: pointer; }
+.studio-teleprompter-launch button[aria-pressed="true"] { color: var(--studio-surface); background: var(--studio-accent); }
+.studio-teleprompter-launch span { color: var(--studio-muted); font-size: 10.5px; line-height: 1.45; }
+.studio-teleprompter-launch p { margin: 0; color: var(--color-danger); font-size: 11px; }

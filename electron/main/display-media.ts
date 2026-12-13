@@ -2,6 +2,7 @@ import { BrowserWindow, session, desktopCapturer, type Session } from 'electron'
 import { pickDisplayMediaSource } from '../integrated-browser/display-media-picker';
 import { configureStudioCapture, resolveStudioCapture } from '../studio-capture';
 import { configureStudioOutput, resolveStudioOutput } from '../studio-output';
+import { configureTeleprompter } from '../teleprompter';
 
 /** Solo el runtime audiovisual local (compatible o de alta calidad) puede pedir captura desde un subframe. */
 export function isStudioSdkFrame(frameUrl: string, topUrl: string): boolean {
@@ -21,6 +22,7 @@ export function configureMainDisplayMedia(window: BrowserWindow): void {
   owner = window;
   configureStudioCapture(window);
   configureStudioOutput(window);
+  configureTeleprompter(window);
   install();
 }
 export function configureMeetingLoopback(enabled: boolean): void { loopback = enabled; install(); }

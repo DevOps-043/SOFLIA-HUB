@@ -37,6 +37,7 @@ import {
   injectCSP,
 } from './preload/security';
 import { exposeUtilityApis } from './preload/utility-apis';
+import { exposeTeleprompterApi, exposeTeleprompterViewApi } from './preload/teleprompter-api';
 import { exposeWorkflowApis } from './preload/workflow-apis';
 
 assertContextIsolation();
@@ -45,6 +46,9 @@ injectCSP();
 const safeIpc = createSafeIpc(ipcRenderer);
 if (process.argv.includes('--studio-output')) {
   exposeStudioOutputReceiverApi(contextBridge, safeIpc);
+} else if (process.argv.includes('--teleprompter')) {
+  // Mínimo privilegio: la ventana del teleprompter solo ve su propia API.
+  exposeTeleprompterViewApi(contextBridge, safeIpc);
 } else if (process.argv.includes('--display-media-picker')) {
   exposeDisplayMediaPickerApi(contextBridge, safeIpc);
 } else {
@@ -79,4 +83,5 @@ if (process.argv.includes('--studio-output')) {
   exposeUtilityApis(contextBridge, safeIpc);
   exposeAuthApis(contextBridge, safeIpc);
   exposeLearningLiveApi(contextBridge, safeIpc);
+  exposeTeleprompterApi(contextBridge, safeIpc);
 }

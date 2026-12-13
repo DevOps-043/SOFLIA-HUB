@@ -53,6 +53,9 @@ export class BrowserWindow extends EventEmitter {
   setFocusable = vi.fn();
   setMovable = vi.fn();
   setIgnoreMouseEvents = vi.fn();
+  setContentProtection = vi.fn();
+  setVisibleOnAllWorkspaces = vi.fn();
+  setOpacity = vi.fn();
   hide = vi.fn();
   close = vi.fn();
   destroy = vi.fn();
@@ -85,8 +88,12 @@ export class BrowserWindow extends EventEmitter {
   static getAllWindows = vi.fn(() => []);
   static getFocusedWindow = vi.fn(() => null);
 
-  constructor(_options?: any) {
+  /** Opciones de construcción, para verificar el aislamiento de ventanas secundarias. */
+  options: { webPreferences?: Record<string, unknown> } & Record<string, unknown>;
+
+  constructor(options?: unknown) {
     super();
+    this.options = (options ?? {}) as BrowserWindow['options'];
     BrowserWindow.instances.push(this);
   }
 }

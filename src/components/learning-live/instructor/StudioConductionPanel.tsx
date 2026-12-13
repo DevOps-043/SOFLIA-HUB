@@ -3,12 +3,14 @@ import { LiveIcon } from '../LiveIcon';
 import { StudioPreparationDocument } from './StudioPreparationDocument';
 import './studio-preparation.css';
 import { PreparationDeliveryNotice } from '../PreparationDeliveryNotice';
+import { useTeleprompterLauncher } from './useTeleprompterLauncher';
 
 /** Las notas se muestran fuera de las escenas que componen la salida audiovisual. */
 export function StudioConductionPanel() {
   const runtime = useStudioRuntime();
   const snapshot = runtime?.snapshot;
   const preparation = snapshot?.state.engine_preparation;
+  const teleprompter = useTeleprompterLauncher();
   if (!runtime || !snapshot?.can_manage) return null;
   if (!preparation) return <PreparationDeliveryNotice delivery={snapshot.preparation_delivery} refresh={() => void runtime.refresh()} />;
 
@@ -20,6 +22,13 @@ export function StudioConductionPanel() {
       <div><h3>Preparación de la sesión</h3><p>{preparation.blocks.length} {preparation.blocks.length === 1 ? 'bloque' : 'bloques'} · {preparation.minutes} min</p></div>
     </header>
     <p className="studio-preparation-revision">Revisión {snapshot.state.engine_revision}</p>
+    {teleprompter.available && <div className="studio-teleprompter-launch">
+      <button type="button" aria-pressed={teleprompter.open} onClick={() => void teleprompter.toggle()}>
+        <LiveIcon name="book" />{teleprompter.open ? 'Cerrar teleprompter' : 'Abrir teleprompter'}
+      </button>
+      <span>{teleprompter.open ? 'Abierto sobre tus aplicaciones · oculto al compartir pantalla' : 'Ventana flotante con tu guion, invisible para el grupo'}</span>
+      {teleprompter.error && <p role="alert">{teleprompter.error}</p>}
+    </div>}
     <details className="studio-preparation-outline">
       <summary>Plan de sesión · {preparation.minutes} min<LiveIcon name="chevron" className="studio-preparation-chevron" /></summary>
       <ol>

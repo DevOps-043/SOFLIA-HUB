@@ -15,6 +15,12 @@ async function bootstrap() {
     root.render(<StudioOutputReceiver />)
     return
   }
+  if (new URLSearchParams(window.location.search).get('view') === 'teleprompter') {
+    // Ventana flotante del guion: solo recibe su propia API del preload, sin App ni Supabase.
+    const { TeleprompterApp } = await import('./components/teleprompter/TeleprompterApp')
+    root.render(<TeleprompterApp />)
+    return
+  }
   if (new URLSearchParams(window.location.search).get('view') === 'display-media-picker') {
     const { DisplayMediaPicker } = await import('./components/display-media/DisplayMediaPicker')
     root.render(<DisplayMediaPicker />)

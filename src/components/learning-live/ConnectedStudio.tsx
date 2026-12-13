@@ -165,7 +165,8 @@ function StudioConnection({ reference, onClose, onBack, onMinimize, runtime }: C
     if (!zoomConnected) setJoin(null);
     void runtime.reconnect();
   }
-  function leave(callback: () => void) { joinGeneration.current.value++; zoom.current?.command('leave'); media.stop(); callback(); }
+  // Salir del aula descarta también el guion del teleprompter flotante.
+  function leave(callback: () => void) { joinGeneration.current.value++; zoom.current?.command('leave'); media.stop(); void window.teleprompter?.close(); callback(); }
   const inCall = zoomConnected || zoomPending || !!join;
   // Volver conserva la llamada en segundo plano: el grupo sigue recibiendo la clase.
   function back() { if (inCall && onMinimize) { setConfirmLeave(false); onMinimize(); } else leave(onBack); }
