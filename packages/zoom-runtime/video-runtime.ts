@@ -15,6 +15,19 @@ export function videoAssetSource(pageUrl: string): string {
   return url.protocol === 'http:' || url.protocol === 'https:' ? new URL('./lib', url).href : 'Global';
 }
 
+/** El código 200 agrupa varios rechazos. Nunca reenviar el texto libre del proveedor. */
+function joinFailureReason(error: unknown) {
+  if (!error || typeof error !== 'object' || !('reason' in error)) return undefined;
+  switch (error.reason) {
+    case 'Verify JWT failed': return 'signature';
+    case 'The token has expired, is over 2 days old, or is ineffective.': return 'expired';
+    case 'This account does not exist or does not belong to you': return 'account';
+    case 'Topic is invalid': return 'topic';
+    case 'connection error': return 'connection';
+    default: return undefined;
+  }
+}
+
 /** Adaptador aislado: los listeners y recursos pertenecen a este iframe. */
 export function start(initial: MessageEvent) {
   const args = videoJoinSchema.parse(initial.data.detail);
@@ -58,11 +71,11 @@ export function start(initial: MessageEvent) {
     sharingNotice.hidden = !active;
     emit('sharing', active);
   }, programAudio.ready);
-  function failure(connect = false) {
+  function failure() {
     status.hidden = false; status.textContent = 'No se pudo completar la acción. Revisa los permisos del dispositivo y la conexión.';
-    emit(connect ? 'error' : 'action-error');
+    emit('action-error');
   }
-  async function checked(result: unknown) { const value = await result; if (value && typeof value === 'object' && ('type' in value || value instanceof Error)) throw new Error('Video SDK rechazó la acción.'); }
+  async function checked(result: unknown) { const value = await result; if (value && typeof value === 'object' && ('type' in value || value instanceof Error)) throw value; }
   const roomFailure = (error: unknown) => (error instanceof RoomSyncError ? error.detail : 'La llamada no confirmó el cambio de sala.').slice(0, 240);
   /** El panel decide con el código si silencia (sala inminente) o deja el audio del grupo principal. */
   const roomCode = (error: unknown) => error instanceof RoomSyncError ? error.code : 'error';
@@ -359,8 +372,14 @@ export function start(initial: MessageEvent) {
   }
   window.addEventListener('message', receive);
   window.addEventListener('pagehide', () => { void dispose(); }, { once: true });
+  let failedBeforeJoin = false;
   client.on('connection-change', event => {
-    if (event.state === 'Closed' || event.state === 'Fail') { void dispose(); return; }
+    if (event.state === 'Closed' || event.state === 'Fail') {
+      // Zoom puede emitir Fail antes de que join devuelva el código del rechazo.
+      if (!joined) failedBeforeJoin = true;
+      else void dispose();
+      return;
+    }
     if (event.state === 'Reconnecting' && ['join breakout room', 'move to breakout room', 'back to main session'].includes(event.reason ?? '')) {
       switchingRoom = true;
       grid.style.visibility = 'hidden';
@@ -424,10 +443,14 @@ export function start(initial: MessageEvent) {
     }).catch(() => { if (!disposed) failure(); });
   });
   joinTask = (async () => {
+    let stage = 'init';
     try {
       await checked(client.init('es-ES', videoAssetSource(location.href), { patchJsMedia: false, leaveOnPageUnload: true }));
       if (disposed) return;
+      stage = 'join';
       await checked(client.join(args.sessionName, args.token, args.userName, args.password));
+      if (failedBeforeJoin) throw new Error('Zoom cerró el ingreso.');
+      stage = 'media';
       joined = true; stream = client.getMediaStream();
       devices=callDevices(stream,()=>({audio,camera,speaker:audio||speakerOnly}),checked);
       signals.ready(stream);
@@ -469,6 +492,12 @@ export function start(initial: MessageEvent) {
           }, 8000);
         } catch { if (!disposed) emit('recording-error'); }
       }, 7000);
-    } catch { if (!disposed) { failure(true); void dispose(); } }
+    } catch (error) {
+      if (disposed) return;
+      const code = error && typeof error === 'object' && 'errorCode' in error ? error.errorCode : undefined;
+      const reason = joinFailureReason(error);
+      emit('error', { stage, ...(Number.isSafeInteger(code) ? { code } : {}), ...(reason ? { reason } : {}) });
+      void dispose();
+    }
   })();
 }

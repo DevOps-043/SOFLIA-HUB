@@ -57,3 +57,7 @@ El sistema SHALL configurar grabación automática compuesta y reconciliar los a
 - **WHEN** el usuario acepta el aviso y Learning o Zoom dejan de responder
 - **THEN** Hub termina la espera, identifica la etapa y permite volver a intentar el acceso
 - **AND** un montaje de comprobación de React no envía una salida antes del ingreso ni duplica el ingreso
+
+#### Scenario: Fallo antes de confirmar el ingreso
+- **WHEN** Zoom comunica un cierre antes de rechazar el ingreso
+- **THEN** el instructor ve el paso fallido y el código numérico disponible sin credenciales ni mensajes crudos

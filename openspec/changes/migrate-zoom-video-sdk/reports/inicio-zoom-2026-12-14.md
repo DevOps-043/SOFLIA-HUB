@@ -17,3 +17,17 @@ tardías. Reintentar vuelve a mostrar el aviso al instructor.
 - npm run verify:pr — se detuvo en python-tools:test por requerir Python 3.12. El equipo tiene 3.15.
 
 Queda pendiente validar el ingreso en una sesión real autorizada con aviso de grabación.
+
+## Seguimiento del cierre silencioso
+
+En la aplicación abierta se observó que el instructor volvió a «Conectar sesión»
+sin aviso. En Electron se reprodujo el mismo síntoma con un acceso sintético
+inválido. Antes del ajuste se recibía disconnected sin error. Tras compilar
+con npm run zoom:build:prepared, el mismo ensayo en ambos marcos mostró
+join, código 200 y categoría account. Este código corresponde solo al ensayo
+sintético. No identifica la causa de un intento real.
+
+Se ejecutaron los cuatro archivos de Vitest anteriores con 62 pruebas correctas.
+Pasaron typecheck, lint:changed, docs:check y harness:validate. No se cambió la
+cuenta. Queda pendiente capturar el código del ingreso real tras aceptar el
+aviso de grabación.

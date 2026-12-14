@@ -10,6 +10,19 @@ import { studioFrameUrl } from './studio-frame-url';
 
 /** Una visita puede incluir unirse y salir de subsesiones (12 s por llamada del SDK); el panel no la abandona antes. */
 const ROOM_VISIT_TIMEOUT_MS = 45000;
+function zoomFailureHint(reason: unknown, code: unknown) {
+  if (code === 3004) return 'Zoom rechazó la contraseña de esta sesión.';
+  if (code === 4004) return 'La sesión ya terminó en Zoom.';
+  if (code === 3010) return 'El rol de acceso que emitió Learning no es válido.';
+  switch (reason) {
+    case 'signature': return 'Zoom no validó la firma de acceso de Learning.';
+    case 'expired': return 'El acceso de Learning venció o aún no es válido.';
+    case 'account': return 'Zoom no reconoce la cuenta asociada al acceso.';
+    case 'topic': return 'Zoom rechazó el identificador de la sesión.';
+    case 'connection': return 'Zoom informó un error de conexión.';
+    default: return 'Reintenta conectar la sesión.';
+  }
+}
 export type StudioZoomHandle = { command: (type: StudioCallCommand, detail?: unknown) => void; visitRoom:(id:string|null)=>Promise<boolean>;setProgramAudio:(stream:MediaStream|null)=>Promise<boolean> };
 export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; onRoomError?: (detail: string, code: StudioRoomAudioCode) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, onRoomError, quality = 'compatible', participant = false }, handle) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -63,8 +76,17 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
         if(request){window.clearTimeout(request.timer);roomRequests.current.delete(message.detail.request_id);request.resolve(true);}
       }
       else if (message.type === 'connected') { window.clearTimeout(timeout); connected.current=true; callbacks.current.onStatus(true); }
-      else if (message.type === 'disconnected') { connected.current=false; callbacks.current.onStatus(false); }
-      else if (message.type === 'error') { connected.current=false; callbacks.current.onStatus(false, 'No se pudo completar la acción. Revisa los permisos de anfitrión y el ingreso a la sesión.'); }
+      else if (message.type === 'disconnected' || message.type === 'error') {
+        window.clearTimeout(timeout);
+        expired = true;
+        const wasConnected = connected.current;
+        connected.current = false;
+        const { stage, code } = message.detail ?? {};
+        const step = stage === 'init' ? 'preparar el SDK' : stage === 'media' ? 'iniciar los medios' : 'entrar a la sesión';
+        const reason = Number.isSafeInteger(code) ? ' (código ' + code + ')' : '';
+        if (message.type === 'disconnected' && wasConnected) callbacks.current.onStatus(false);
+        else callbacks.current.onStatus(false, 'Zoom falló al ' + step + reason + '. ' + zoomFailureHint(message.detail?.reason, code));
+      }
       else if (message.type === 'action-error') callbacks.current.onStatus(connected.current, 'No se pudo completar la acción. Usa los controles de la llamada para revisar el estado de la sesión.');
       else if (message.type === 'call-controls') { const parsed = studioCallControlsSchema.safeParse(message.detail); if (parsed.success) callbacks.current.onControls?.(parsed.data); }
       else if (message.type === 'call-devices') { const parsed=studioCallDevicesSchema.safeParse(message.detail); if(parsed.success)callbacks.current.onDevices?.(parsed.data); }

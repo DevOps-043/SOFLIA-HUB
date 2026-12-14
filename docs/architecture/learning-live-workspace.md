@@ -228,6 +228,12 @@ el aviso de grabación del instructor. Desmontar el marco antes de `ready` no
 envía `leave`, para que la comprobación de montaje de React en desarrollo no
 invalide el arranque.
 
+Si Zoom emite `Fail` o `Closed` antes de que termine `join`, el adaptador
+espera el resultado de ingreso dentro de ese plazo. El aviso conserva la
+etapa y el código numérico incluso si después llega `disconnected`. El código
+200 agrupa varios motivos. Solo se traducen las categorías conocidas, sin
+exponer mensajes libres del proveedor, firmas ni contraseñas.
+
 Learning autoriza al instructor y Zoom exige que su conexión tenga el rol de
 anfitrión (`isHost`) o administrador de sesión (`isManager`) para abrir salas.
 Si `isSubsessionEnabled()` devuelve falso, el panel informa de la indisponibilidad

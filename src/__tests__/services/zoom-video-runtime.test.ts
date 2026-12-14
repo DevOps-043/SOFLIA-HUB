@@ -249,6 +249,20 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'rooms-status', detail: { status: 'error', missing: 0, detail: 'El plan de salas recibido no es válido.' } }), origin);
     expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'action-error' }), origin);
   });
+  it.each([
+    ['texto privado', {}],
+    ['Verify JWT failed', {reason:'signature'}],
+    ['This account does not exist or does not belong to you', {reason:'account'}],
+  ] as const)('conserva el código y filtra el motivo tras Fail (%s)', async (reason, detail) => {
+    sdk.client.join.mockImplementationOnce(async () => {
+      sdk.client.on.mock.calls.find(([name]) => name === 'connection-change')![1]({state:'Fail'});
+      throw {type:'JOIN_MEETING_FAILED',errorCode:200,reason};
+    });
+    const post=vi.spyOn(window,'postMessage');
+    launch(); await flush();
+    expect(post.mock.calls.find(([message])=>message.type==='error')?.[0].detail).toEqual({stage:'join',code:200,...detail});
+    expect(sdk.destroy).toHaveBeenCalledOnce();
+  });
   it('las salas no esperan a una acción de medios sin respuesta', async () => {
     const room = '00000000-0000-4000-8000-000000000301', request = '00000000-0000-4000-8000-000000000302';
     sdk.client.getSubsessionClient.mockReturnValue({ getCurrentSubsession: () => ({ subsessionId: '', subsessionName: '', userStatus: 'main session' }), isSubsessionEnabled: () => true, getSubsessionStatus: () => 1, getSubsessionList: () => [] });
