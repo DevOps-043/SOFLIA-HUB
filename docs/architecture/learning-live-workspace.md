@@ -386,11 +386,40 @@ herramientas: abrir, copiar o guardar siempre es una acción del participante. L
 conversación vive en memoria, con cancelación al salir, 70 segundos de espera y
 límites de 2000 caracteres de entrada y 8000 de salida.
 
-La pestaña Notas usa `learning-live:notes` → `POST /api/auth/live/notes` de Learning.
-Learning deriva el curso de la sesión; Hub solo elige la lección (Academy exige lección)
-y guarda en `user_lesson_notes` con `source_type: import`, de modo que las notas aparecen
-en el cuaderno de Academy. Permite listar, crear notas libres o desde una respuesta de
-Soflia y eliminar con confirmación.
+La pestaña Notas usa `learning-live:notes` → `POST /api/auth/live/notes` de Learning
+(contrato v2 espejado en `src/shared/live-notes.contract.ts`). Learning deriva el curso de
+la sesión; Hub solo elige la lección (Academy exige lección) y las notas viven en
+`user_lesson_notes`, de modo que aparecen en el cuaderno de Academy. Operaciones:
+`context`, `list` (filtros `lesson_id`, `query` y `tag`), `get` (detalle con HTML y
+enriquecimiento IA), `create`, `update` (título, `content_html` ≤80 000 caracteres y hasta
+20 etiquetas), `delete` y `assist` (SofLIA: resumir, explicar, preguntas de estudio,
+mejorar redacción o pregunta libre ≤1000). Main limita el cuerpo a 128 KiB y la respuesta
+a 1 MiB, da 45 s a `assist` y 15 s al resto, atiende una sola petición `assist` a la vez y
+descarta la respuesta si la nota devuelta no es la solicitada (o de otra lección al crear).
+
+El cuaderno replica la estructura del de Academy con los tokens del estudio: inicio con
+búsqueda (espera de 300 ms), filtro por lección, chips de etiquetas, tarjetas con extracto,
+lección, etiquetas, fecha e insignia de origen («SofLIA» o «Clase en vivo»), estados de
+carga, vacío, sin resultados y error con reintento, y «Abrir cuaderno en Academy» con
+`notebook_url` en el navegador integrado. El editor usa TipTap 3.35 (como Academy) con
+barra de formato navegable por flechas, etiquetas con sugerencias y autoguardado tras
+1,2 s con estado «Guardando… / Guardado / Error, reintentar»; una nota nueva se crea al
+escribir su título. El HTML que llega de Learning se sanea con DOMPurify antes de
+editarse. Los paneles «Enriquecimiento IA» (resumen, conceptos y etiquetas sugeridas de un
+clic) y «SofLIA» (resultado en Markdown con «Insertar en la nota» y «Copiar») trabajan
+sobre la versión guardada. La nota abierta vive en el aula, así que «Abrir en ventana»
+muestra el mismo estado en un diálogo amplio. «Guardar en notas» desde una respuesta del
+tutor pide lección, título y etiquetas y, tras guardar, ofrece «Abrir nota».
+
+El tutor recuerda en su estado vacío que la conversación es privada: no se publica en el
+chat del grupo y el instructor solo ve temas anónimos y agregados para mejorar la clase.
+
+El participante puede calificar la clase (1–5 estrellas y comentario opcional ≤1000)
+desde «Calificar clase» en su barra. Hub envía la operación `rate` del canal studio y
+negocia `X-Soflia-Studio-Rating: 1` para recibir `my_rating` en el snapshot; main acepta
+`rating` solo como respuesta de `rate`. La invitación aparece una sola vez por sesión
+(memoria y `sessionStorage`): al pulsar Salir —con «Salir sin calificar» a un clic— o
+como tarjeta no bloqueante cuando la sesión termina en Academy. No aparece si ya calificó.
 
 Actividades y materiales se muestran como tarjetas con estado (pendiente, entregada, quiz
 en curso). «Abrir en ventana» presenta el mismo panel en un diálogo amplio que conserva

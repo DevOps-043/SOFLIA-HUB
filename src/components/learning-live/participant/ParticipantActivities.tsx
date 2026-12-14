@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { quizQuestions, quizTitle } from '../../../shared/live-studio.contract';
+import { ParticipantQuiz } from './ParticipantQuiz';
 import { usePracticeDrafts, type PracticeDraftStore } from '../usePracticeDrafts';
 import { LiveIcon } from '../LiveIcon';
 import { useStudioRuntime } from '../instructor/StudioRuntimeContext';
@@ -35,7 +37,7 @@ export function ParticipantActivities({ onPractice, onExpandedChange, draftStore
   const draft = practice ? (drafts[practice.id] ?? saved?.content ?? '') : '';
   const count = state.practices.length + (quiz ? 1 : 0);
   const documents = runtime.snapshot.published_documents || [];
-  const myAnswer = (quizId: string) => state.answers.find(item => item.quiz_id === quizId && item.user_id === user_id)?.answer;
+  const answered = state.answers.filter(item => item.quiz_id === quiz?.id && item.user_id === user_id).length;
   function show(next: NonNullable<ActivitiesView['open']>) { onExpandedChange?.(true); setOpen(next); if (next.kind === 'practice') onPractice(next.id); setNotice(''); }
   function close() { onExpandedChange?.(false); setOpen(null); onPractice(undefined); }
   async function submitPractice() {
@@ -61,7 +63,7 @@ export function ParticipantActivities({ onPractice, onExpandedChange, draftStore
       <div className="participant-card-grid">
         {quiz && <article className="participant-activity-card is-live">
           <span className="participant-activity-symbol"><LiveIcon name="quiz" /></span>
-          <div><span className="participant-chip is-live">Quiz en curso</span><strong>{quiz.question}</strong><small>{myAnswer(quiz.id) !== undefined ? 'Respuesta guardada' : `${quiz.options.length} opciones · responde cuando estés listo`}</small></div>
+          <div><span className="participant-chip is-live">Quiz en curso</span><strong>{quizTitle(quiz)}</strong><small>{answered} de {quizQuestions(quiz).length} respondidas</small></div>
           <button className="participant-primary" onClick={() => show({ kind: 'quiz', id: quiz.id })}>Abrir quiz</button>
         </article>}
         {state.practices.map(item => { const delivered = state.submissions.some(entry => entry.practice_id === item.id && entry.user_id === user_id); return <article className="participant-activity-card" key={item.id}>
@@ -93,7 +95,7 @@ export function ParticipantActivities({ onPractice, onExpandedChange, draftStore
         <button className="studio-icon-button" aria-label="Cerrar actividad" onClick={close}><LiveIcon name="close" /></button>
       </header>
       <div className="participant-workspace-scroll">
-        <h3>{practice?.title || openQuiz?.question || 'Actividad finalizada'}</h3>
+        <h3>{practice?.title || (openQuiz ? quizTitle(openQuiz) : 'Actividad finalizada')}</h3>
         {practice ? <form className="participant-practice-form" onSubmit={event => { event.preventDefault(); void submitPractice(); }}>
           <div className="participant-instructions"><small>Instrucciones</small><p>{practice.instructions}</p>
             {(links.length > 0 || shell.openBrowser) && <div className="participant-instruction-links">
@@ -103,10 +105,7 @@ export function ParticipantActivities({ onPractice, onExpandedChange, draftStore
           </div>
           <label>Tu entrega<textarea required maxLength={2000} rows={windowed ? 10 : 6} value={draft} onChange={event => { setDraft(practice.id, event.target.value); setNotice(''); }} placeholder="Escribe tu respuesta o pega el enlace de tu trabajo…" /></label>
           <div className="participant-form-footer"><small>{saved ? 'Ya entregaste esta práctica; puedes actualizarla.' : 'Tu borrador se conserva mientras permanezcas en esta sesión.'} · {draft.length}/2000</small><button type="submit" className="participant-primary" disabled={runtime.busy || !draft.trim()}>Guardar entrega</button></div>
-        </form> : openQuiz ? <div className="participant-quiz">
-          {myAnswer(openQuiz.id) !== undefined ? <p className="participant-quiz-status"><LiveIcon name="check" />Respuesta guardada. Espera a que el instructor comente los resultados.</p> : <p className="participant-quiz-status">Selecciona una respuesta.</p>}
-          <div className="participant-quiz-options">{openQuiz.options.map((option, index) => { const chosen = myAnswer(openQuiz.id) === index; return <button key={index} aria-pressed={chosen} disabled={runtime.busy || myAnswer(openQuiz.id) !== undefined} onClick={async () => { const ok = await runtime.send({ type: 'answer_quiz', quiz_id: openQuiz.id, answer: index }); setNotice(ok ? 'Respuesta guardada.' : 'No se guardó tu respuesta. Reintenta.'); }}><span>{String.fromCharCode(65 + index)}</span>{option}{chosen && <LiveIcon name="check" />}</button>; })}</div>
-        </div> : <p>El instructor retiró o cerró esta actividad.</p>}
+        </form> : openQuiz ? <ParticipantQuiz key={openQuiz.id} quiz={openQuiz} /> : <p>El instructor retiró o cerró esta actividad.</p>}
         {notice && <p className="participant-activity-notice" role="status">{notice}</p>}
       </div>
     </section>}

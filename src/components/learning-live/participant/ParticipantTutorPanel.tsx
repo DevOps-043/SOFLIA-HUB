@@ -4,7 +4,7 @@ import avatarBadge from '../../../assets/soflia-avatar/badge-idle.png';
 import { MarkdownRenderer } from '../../chat/MarkdownRenderer';
 import { browsableUrl, useLearningShell } from '../LearningShellContext';
 import type { useParticipantTutor } from './useParticipantTutor';
-import { NoteForm } from './ParticipantNotes';
+import { NoteQuickForm } from './notes/NoteQuickForm';
 import type { LiveNotesStore } from './useLiveNotes';
 
 type Tutor = ReturnType<typeof useParticipantTutor>;
@@ -19,7 +19,7 @@ function UserBubble({ text }: { text: string }) {
   return <article className="participant-tutor-message is-user" aria-label="Tu mensaje"><p>{text}</p></article>;
 }
 
-function AnswerActions({ question, answer, notes }: { question: string; answer: string; notes: LiveNotesStore }) {
+function AnswerActions({ question, answer, notes, onOpenNote }: { question: string; answer: string; notes: LiveNotesStore; onOpenNote?: (id: string) => void }) {
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   async function copy() {
@@ -30,18 +30,18 @@ function AnswerActions({ question, answer, notes }: { question: string; answer: 
       <button type="button" onClick={() => void copy()}><LiveIcon name={copied ? 'check' : 'copy'} />{copied ? 'Copiado' : 'Copiar'}</button>
       <button type="button" aria-expanded={saving} onClick={() => setSaving(value => !value)}><LiveIcon name="bookmark" />Guardar en notas</button>
     </div>
-    {saving && <div className="participant-tutor-save"><NoteForm store={notes} initial={{ kind: 'tutor_answer', question, text: answer, title: question.slice(0, 80) }} onDone={() => window.setTimeout(() => setSaving(false), 1200)} onCancel={() => setSaving(false)} /></div>}
+    {saving && <div className="participant-tutor-save"><NoteQuickForm store={notes} question={question} answer={answer.slice(0, 8000)} onCancel={() => setSaving(false)} onOpenNote={onOpenNote ? (id) => { setSaving(false); onOpenNote(id); } : undefined} /></div>}
   </>;
 }
 
-function AnswerBubble({ text, question, notes }: { text: string; question?: string; notes?: LiveNotesStore }) {
+function AnswerBubble({ text, question, notes, onOpenNote }: { text: string; question?: string; notes?: LiveNotesStore; onOpenNote?: (id: string) => void }) {
   return <article className="participant-tutor-message is-model" aria-label="Respuesta de Soflia">
     <img className="participant-tutor-avatar" src={avatarBadge} alt="" draggable={false} />
-    <div className="participant-tutor-answer"><MarkdownRenderer text={text} />{notes && question !== undefined && <AnswerActions question={question} answer={text} notes={notes} />}</div>
+    <div className="participant-tutor-answer"><MarkdownRenderer text={text} />{notes && question !== undefined && <AnswerActions question={question} answer={text} notes={notes} onOpenNote={onOpenNote} />}</div>
   </article>;
 }
 
-export function ParticipantTutorPanel({ tutor, notes, practiceOpen, hidden }: { tutor: Tutor; notes: LiveNotesStore; practiceOpen: boolean; hidden?: boolean }) {
+export function ParticipantTutorPanel({ tutor, notes, onOpenNote, practiceOpen, hidden }: { tutor: Tutor; notes: LiveNotesStore; onOpenNote?: (id: string) => void; practiceOpen: boolean; hidden?: boolean }) {
   const shell = useLearningShell();
   const list = useRef<HTMLDivElement>(null);
   const [browserError, setBrowserError] = useState('');
@@ -68,12 +68,12 @@ export function ParticipantTutorPanel({ tutor, notes, practiceOpen, hidden }: { 
       {empty && <div className="participant-tutor-empty">
         <img className="participant-tutor-avatar is-large" src={avatarBadge} alt="" draggable={false} />
         <h3>¿En qué te ayudo con la clase?</h3>
-        <p>Pregunta por el tema, los materiales o lo que se está proyectando. Tu conversación es privada y no se publica en el chat del grupo.</p>
+        <p>Pregunta por el tema, los materiales o lo que se está proyectando. Tu conversación es privada: no se publica en el chat del grupo y el instructor solo ve temas anónimos y agregados para mejorar la clase.</p>
         <div className="participant-tutor-suggestions">{SUGGESTIONS.map(item => <button key={item.label} type="button" onClick={() => void tutor.send(item.prompt)}><LiveIcon name={item.icon} />{item.label}</button>)}</div>
       </div>}
       {tutor.messages.map((item, index) => item.role === 'user'
         ? <UserBubble key={index} text={item.text} />
-        : <AnswerBubble key={index} text={item.text} question={tutor.messages[index - 1]?.text ?? ''} notes={notes} />)}
+        : <AnswerBubble key={index} text={item.text} question={tutor.messages[index - 1]?.text ?? ''} notes={notes} onOpenNote={onOpenNote} />)}
       {tutor.pending && <><UserBubble text={tutor.question} />{tutor.answer
         ? <AnswerBubble text={tutor.answer} />
         : <div className="participant-tutor-message is-model" role="status" aria-label={PHASE_LABEL[tutor.phase]}><img className="participant-tutor-avatar" src={avatarBadge} alt="" draggable={false} /><span className="participant-tutor-typing" aria-hidden="true"><i /><i /><i /></span><small className="participant-tutor-phase">{PHASE_LABEL[tutor.phase]}</small></div>}</>}

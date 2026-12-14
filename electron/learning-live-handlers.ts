@@ -53,6 +53,7 @@ export function registerLearningLiveHandlers(openTab: (url: string) => Promise<u
     return operation;
   });
   let workspaceInFlight = 0;
+  let notesAssistInFlight = false;
   const studioWatches = new Map<number, () => void>();
   const studioGenerations = new Map<number, number>();
   // Con el aula abierta, minimizar o tapar SofLIA no debe ralentizar la llamada
@@ -126,11 +127,18 @@ export function registerLearningLiveHandlers(openTab: (url: string) => Promise<u
     if (!isHubMainFrame(event)) return { success: false, code: 'access_denied', error: 'Solicitud no autorizada.' };
     const parsed = liveNotesRequestSchema.safeParse(input);
     if (!parsed.success) return { success: false, code: 'access_denied', error: 'Solicitud de notas inválida.' };
+    // Una sola petición a SofLIA a la vez: su plazo es largo y no debe ocupar el cupo del autoguardado.
+    const assist = parsed.data.operation.type === 'assist';
+    if (assist && notesAssistInFlight) return { success: false, code: 'rate_limited', error: 'Espera a que SofLIA termine la respuesta anterior.' };
     if (workspaceInFlight >= 4) return { success: false, code: 'unavailable', error: 'Espera a que termine la operación anterior.' };
     workspaceInFlight++;
+    if (assist) notesAssistInFlight = true;
     try {
       return await requestLearningLiveNotes(parsed.data, { baseUrl: readLearningBaseUrl(), getIdentity: readIdentity });
-    } finally { workspaceInFlight--; }
+    } finally {
+      workspaceInFlight--;
+      if (assist) notesAssistInFlight = false;
+    }
   });
   // Solo la ventana principal puede capturar su propio escenario; nunca otra ventana ni un subframe.
   const captureStage = createLearningStageCapture();

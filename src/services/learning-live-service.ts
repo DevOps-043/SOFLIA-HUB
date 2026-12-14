@@ -50,7 +50,8 @@ export const learningLiveService = {
     const parsed = workspaceResponseSchema.safeParse(response);
     return parsed.success ? { success: true, ...parsed.data } : { success: false, code: 'unavailable', error: 'El aula devolvió datos incompatibles.' };
   },
-  /** Notas Academy de la sesión; la respuesta de main se vuelve a validar con el contrato de Learning. */
+  /** Notas Academy de la sesión (contrato v2: lista filtrable, detalle, edición y SofLIA);
+   * la respuesta de main se vuelve a validar con el contrato de Learning. */
   async notes(reference: LearningLiveSessionReference, operation: LiveNotesOperation): Promise<LiveNotesResult> {
     if (!window.learningLive?.notes) return { success: false, code: 'unavailable', error: 'Actualiza Hub para usar notas.' };
     const failed = 'No se pudieron sincronizar tus notas con Learning.';
@@ -66,7 +67,11 @@ export const learningLiveService = {
     const response: Record<string, unknown> = { ...result };
     delete response.success;
     const parsed = liveNotesResponseSchema.safeParse(response);
-    return parsed.success ? { success: true, ...parsed.data } : { success: false, code: 'unavailable', error: 'Learning devolvió notas incompatibles.' };
+    const note = parsed.success ? parsed.data.note : undefined;
+    // La nota devuelta debe ser la solicitada (o de la lección elegida al crearla).
+    const mismatch = !!note && ((operation.type === 'create' && note.lesson_id !== operation.lesson_id)
+      || ((operation.type === 'get' || operation.type === 'update') && note.id !== operation.note_id));
+    return parsed.success && !mismatch ? { success: true, ...parsed.data } : { success: false, code: 'unavailable', error: 'Learning devolvió notas incompatibles.' };
   },
   subscribe(callback: (reference: LearningLiveSessionReference) => void): () => void {
     return window.learningLive?.onRequested((input) => {

@@ -1,4 +1,4 @@
-import { STUDIO_RECORDING_NOTICE_HEADER, STUDIO_RECORDING_NOTICE_REQUIRED, STUDIO_CLOCK_ALARM_HEADER, STUDIO_TUTOR_DISABLED, STUDIO_TUTOR_HEADER, STUDIO_TUTOR_PENDING, STUDIO_TUTOR_SETTINGS_HEADER, STUDIO_TUTOR_POLICY_REQUIRED, STUDIO_TUTOR_ROOM_CHANGED, STUDIO_TUTOR_UNAVAILABLE, studioRequestSchema, studioResponseSchema } from '../src/shared/live-studio.contract';
+import { STUDIO_QUIZ_HEADER, STUDIO_RECORDING_NOTICE_HEADER, STUDIO_RECORDING_NOTICE_REQUIRED, STUDIO_CLOCK_ALARM_HEADER, STUDIO_RATING_HEADER, STUDIO_TUTOR_DISABLED, STUDIO_TUTOR_HEADER, STUDIO_TUTOR_PENDING, STUDIO_TUTOR_SETTINGS_HEADER, STUDIO_TUTOR_POLICY_REQUIRED, STUDIO_TUTOR_ROOM_CHANGED, STUDIO_TUTOR_UNAVAILABLE, studioRequestSchema, studioResponseSchema } from '../src/shared/live-studio.contract';
 import { learningSessionRejected, type HubStudioResult } from '../src/shared/learning-live-session';
 import { learningLiveEndpoint, readLearningResponse } from './learning-live-http';
 import { createLogger } from './utils/logger';
@@ -104,6 +104,9 @@ export async function requestLearningStudio(input: unknown, deps: { baseUrl: str
       // Recibe `moderation.soflia`; Learning lo retira para clientes que no negocian la cabecera.
       [STUDIO_TUTOR_SETTINGS_HEADER]: '1',
       [STUDIO_CLOCK_ALARM_HEADER]: '1',
+      [STUDIO_QUIZ_HEADER]: '1',
+      // Recibe `my_rating` en el snapshot y habilita la operación `rate` del participante.
+      [STUDIO_RATING_HEADER]: '1',
       Authorization: `Bearer ${identity.accessToken}`,
       ...(recordingNotice === undefined ? {} : { [STUDIO_RECORDING_NOTICE_HEADER]: String(recordingNotice) }),
     };
@@ -133,6 +136,7 @@ export async function requestLearningStudio(input: unknown, deps: { baseUrl: str
     if ((result.snapshot?.state.engine_preparation || result.snapshot?.preparation_delivery) && !result.snapshot?.can_manage) throw new Error('Preparación privada incompatible');
     if (result.snapshot?.preparation_delivery?.status === 'ready' && !result.snapshot.state.engine_preparation) throw new Error('Acuse de preparación incompatible');
     if (result.tutor_answer && operation.type !== 'soflia_private') throw new Error('Respuesta de SofLIA incompatible');
+    if (result.rating && operation.type !== 'rate') throw new Error('Calificación incompatible');
     if (result.snapshot && (result.snapshot.session_id !== parsed.data.session_id || result.snapshot.user_id !== identity.userId)) throw new Error('Actor incompatible');
     if(result.recording_snapshot && (result.recording_snapshot.session_id!==parsed.data.session_id || result.recording_snapshot.user_id!==identity.userId))throw new Error('Archivo incompatible');
     if(result.playback){

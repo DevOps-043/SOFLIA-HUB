@@ -42,6 +42,23 @@ describe('frontera HTTP del estudio', () => {
     expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Rooms']).toBe('1');
     expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Tutor-Settings']).toBe('1');
     expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Clock-Alarm']).toBe('1');
+    expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Quiz']).toBe('1');
+    // Calificación de la clase: Learning envía `my_rating` y acepta `rate` solo con esta cabecera.
+    expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Rating']).toBe('1');
+  });
+  it('acepta la calificación solo como respuesta de `rate` y conserva my_rating del participante',async()=>{
+    const rating={rating:4,comment:null,updated_at:'2026-12-13T12:00:00.000Z'};
+    const rate={...input,operation:{type:'rate',rating:4}};
+    const fetcher=vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({rating})))
+      .mockResolvedValueOnce(new Response(JSON.stringify({rating})))
+      .mockResolvedValueOnce(new Response(JSON.stringify({snapshot:{...snapshot,can_manage:false,my_rating:rating}})));
+    expect(await requestLearningStudio(rate,{...deps,fetcher})).toEqual({success:true,rating});
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).operation).toEqual({type:'rate',rating:4});
+    expect(await requestLearningStudio(input,{...deps,fetcher})).toMatchObject({success:false,code:'unavailable'});
+    expect(await requestLearningStudio(input,{...deps,fetcher})).toMatchObject({success:true,snapshot:{my_rating:rating}});
+    expect(await requestLearningStudio({...input,operation:{type:'rate',rating:6}},{...deps,fetcher})).toMatchObject({success:false,code:'access_denied'});
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
   it('negocia preparación y documentos y descarta preparación privada para un participante', async () => {
     const preparation = {

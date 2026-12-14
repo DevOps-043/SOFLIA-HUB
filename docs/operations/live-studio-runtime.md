@@ -292,3 +292,13 @@ saneado (máximo 200 caracteres) en `learning-studio`:
 Con ese motivo se identifica la causa en Learning (variables de entorno,
 credenciales `live_video_credentials` o migraciones pendientes) sin exponer
 detalles en la interfaz.
+
+## Quizzes de sesión
+
+Publicar primero Academy y después Hub. La cabecera `X-Soflia-Studio-Quiz: 1` habilita los quizzes mixtos. Los clientes anteriores conservan las preguntas simples y no reciben cuestionarios incompatibles. La vista de diseño solo simula la preparación.
+
+En **Quizzes → Crear quiz**, añade hasta 20 preguntas. Cada elección admite entre 2 y 6 opciones distintas y exige marcar una correcta. Las abiertas admiten 500 caracteres. Guarda y publica por separado. Cada envío se confirma por pregunta y se recupera al volver a la actividad. Cerrar detiene los envíos y volver a publicar conserva lo respondido.
+
+La importación admite el formato anterior o un objeto con `id` UUID, `title` y `questions`. Cada pregunta lleva un UUID propio, `question` y `kind` (`open` o `choice`). Solo `choice` lleva `options` y `correct` (índice desde cero). El JSON normalizado admite 30 000 bytes.
+
+Academy conserva preguntas, claves y entregas en el estado privado de la sesión con su política de retención. El informe muestra distribución y aciertos por pregunta cerrada. Para las abiertas muestra el recuento y, desde tres respuestas, el texto con datos personales filtrados. El estado completo de la sesión comparte el límite de 1,5 MiB. Para revertir el cliente, conservar el lector de Academy compatible con las sesiones ya guardadas.

@@ -55,3 +55,14 @@ runtime externo conservan su implementación.
 - **WHEN** Learning confirma el acceso al aula
 - **THEN** se ofrece Conectar sesión al instructor y se negocia automáticamente
   la conexión del alumno sin activar sus dispositivos de captura
+
+### Requirement: Quiz de varias preguntas en sesiones síncronas
+El instructor SHALL poder guardar y publicar un quiz con preguntas abiertas y de elección única. Academy SHALL conservar las respuestas con la sesión y calcular resultados por pregunta.
+
+#### Scenario: Quiz mixto
+- **WHEN** un participante responde una pregunta de cada tipo
+- **THEN** puede recuperar ambas respuestas propias y solo se evalúa la de elección.
+
+#### Scenario: Integridad
+- **WHEN** se intenta responder dos veces, alterar un quiz respondido o enviar una opción inválida
+- **THEN** Academy rechaza el cambio y protege las claves y respuestas ajenas.

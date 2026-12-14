@@ -3,7 +3,8 @@ import { captureLearningStage, learningLiveService } from '../../services/learni
 
 type Bridge = NonNullable<Window['learningLive']>;
 const ref = { organization_slug: 'acme', session_id: '00000000-0000-4000-8000-000000000031' };
-const note = { id: '00000000-0000-4000-8000-000000000051', lesson_id: '00000000-0000-4000-8000-000000000041', title: 'Idea', excerpt: 'Resumen', created_at: '2026-12-13T10:00:00Z', updated_at: '2026-12-13T10:00:00Z' };
+const note = { id: '00000000-0000-4000-8000-000000000051', lesson_id: '00000000-0000-4000-8000-000000000041', title: 'Idea', excerpt: 'Resumen', tags: ['SofLIA'], source: 'import', created_at: '2026-12-13T10:00:00Z', updated_at: '2026-12-13T10:00:00Z' };
+const detail = { ...note, content_html: '<p>Resumen</p>', enrichment: null };
 const rect = { x: 0, y: 0, width: 320, height: 180 };
 afterEach(() => { delete window.learningLive; });
 
@@ -19,6 +20,19 @@ describe('wrapper de notas Learning', () => {
     expect(notes).toHaveBeenCalledWith(ref, { type: 'list' });
     notes.mockResolvedValueOnce({ success: true, notes: [{ ...note, owner: 'otro' }] });
     expect(await learningLiveService.notes(ref, { type: 'list' })).toMatchObject({ success: false, code: 'unavailable', error: 'Learning devolvió notas incompatibles.' });
+  });
+
+  it('acepta detalle, enlace al cuaderno y respuesta de SofLIA del contrato v2 y descarta otra nota', async () => {
+    const notes = vi.fn()
+      .mockResolvedValueOnce({ success: true, note: detail, notebook_url: 'https://learning.test/acme/business-user/notebook' })
+      .mockResolvedValueOnce({ success: true, assistant: { text: '## Resumen' } })
+      .mockResolvedValueOnce({ success: true, note: { ...detail, id: '00000000-0000-4000-8000-000000000052' } })
+      .mockResolvedValueOnce({ success: true, note: { ...detail, lesson_id: '00000000-0000-4000-8000-000000000042' } });
+    window.learningLive = { notes } as unknown as Bridge;
+    expect(await learningLiveService.notes(ref, { type: 'get', note_id: note.id })).toEqual({ success: true, note: detail, notebook_url: 'https://learning.test/acme/business-user/notebook' });
+    expect(await learningLiveService.notes(ref, { type: 'assist', note_id: note.id, action: 'summarize' })).toEqual({ success: true, assistant: { text: '## Resumen' } });
+    expect(await learningLiveService.notes(ref, { type: 'update', note_id: note.id, title: 'Otra' })).toMatchObject({ success: false, code: 'unavailable' });
+    expect(await learningLiveService.notes(ref, { type: 'create', lesson_id: note.lesson_id, title: 'Idea', kind: 'free_text', content_html: '<p>x</p>' })).toMatchObject({ success: false, code: 'unavailable' });
   });
 
   it('conserva errores conocidos de main y normaliza fallos del puente', async () => {

@@ -10,6 +10,29 @@ const another: StudioActor = { ...student, id: uuid(3), name: 'Otro participante
 const apply = (state: ReturnType<typeof emptyStudioState>, command: StudioCommand, actor = teacher) => applyStudioCommand(state, command, actor, uuid(9), now, () => crypto.randomUUID());
 
 describe('dominio del estudio en vivo', () => {
+  it('protege las claves y valida cada pregunta del quiz mixto por separado', () => {
+    const quiz = { id: uuid(10), title: 'Repaso', questions: [
+      { id: uuid(11), kind: 'choice' as const, question: 'Elige', options: ['A', 'B'], correct: 1 },
+      { id: uuid(12), kind: 'open' as const, question: 'Explica' },
+    ] };
+    let state = apply(emptyStudioState(), { type: 'quiz', quiz });
+    state = apply(state, { type: 'publish_quiz', quiz_id: quiz.id });
+    const answer = (question_id: string, value: string | number) => apply(state, {
+      type: 'answer_quiz', quiz_id: quiz.id, question_id, answer: value,
+    }, student);
+    expect(() => answer(uuid(11), '1')).toThrow();
+    expect(() => answer(uuid(12), 0)).toThrow();
+    expect(() => answer(uuid(12), '  ')).toThrow();
+    expect(() => answer(uuid(13), 'Hola')).toThrow();
+    state = answer(uuid(11), 0);
+    state = answer(uuid(12), ' Mi opinión ');
+    expect(() => answer(uuid(12), 'Otra')).toThrow('Ya respondiste');
+    expect(JSON.stringify(projectStudioState(state, student, now).quizzes)).not.toContain('correct');
+    expect(projectStudioState(state, student, now).answers.map(row => row.answer)).toEqual([0, 'Mi opinión']);
+    expect(projectStudioState(state, another, now).answers).toEqual([]);
+    state = apply(state, { type: 'publish_quiz', quiz_id: null });
+    expect(() => apply(state, { type: 'quiz', quiz })).toThrow('reemplazar');
+  });
   it('rechaza elevar permisos, campos extra y tamaños fuera de contrato', () => {
     expect(studioRequestSchema.safeParse({ organization_slug: 'acme', session_id: uuid(4), operation: { type: 'zoom', role: 1 } }).success).toBe(false);
     expect(() => apply(emptyStudioState(), { type: 'moderation', locked: true, reactions: false }, student)).toThrow('permisos');

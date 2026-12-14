@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { LiveIcon } from '../LiveIcon';
+import { StudioQuizEditor } from './StudioQuizEditor';
 import { StudioDialog } from './StudioDialog';
 import { StudioNumberField } from './StudioNumberField';
 import { StudioClock } from './StudioClock';
@@ -8,7 +9,7 @@ import { StudioToolSection } from './StudioToolSection';
 import { StudioConductionPanel } from './StudioConductionPanel';
 import SelectDropdown from '../../ui/SelectDropdown';
 import { useStudioRuntime } from './StudioRuntimeContext';
-import { studioQuizSchema } from '../../../shared/live-studio.contract';
+import { quizTitle, quizQuestions, studioQuizSchema } from '../../../shared/live-studio.contract';
 import { studioFileMime } from '../../../services/live-studio-service';
 import { formatBytes } from '../format';
 import './studio-toolbox.css';
@@ -19,9 +20,6 @@ export function StudioLiveActivities({onOpenRooms}:{onOpenRooms?:()=>void}) {
   const [dialog, setDialog] = useState<'rooms' | 'quiz' | 'practice' | null>(null);
   const [mode, setMode] = useState<'size' | 'count'>('size');
   const [value, setValue] = useState(4);
-  const [question, setQuestion] = useState('');
-  const [options, setOptions] = useState(['', '', '']);
-  const [correct, setCorrect] = useState(0);
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
   const [notice, setNotice] = useState('');
@@ -63,11 +61,6 @@ export function StudioLiveActivities({onOpenRooms}:{onOpenRooms?:()=>void}) {
     let success = false;
     if (dialog === 'rooms') success = await runtime.send({ type: 'rooms', mode, value });
     if (dialog === 'practice') success = await runtime.send({ type: 'practice', practice: { id: crypto.randomUUID(), title: title.trim(), instructions: instructions.trim() } });
-    if (dialog === 'quiz') {
-      const quiz = studioQuizSchema.safeParse({ id: crypto.randomUUID(), question: question.trim(), options: options.map((option) => option.trim()), correct });
-      if (!quiz.success) { setNotice('Escribe una pregunta y opciones distintas; selecciona la respuesta correcta.'); return; }
-      success = await runtime.send({ type: 'quiz', quiz: quiz.data });
-    }
     if (success) { setDialog(null); setNotice('Cambios guardados en Learning.'); }
   }
   const liveQuiz = state.quizzes.some((quiz) => quiz.id === state.active_quiz_id);
@@ -91,9 +84,9 @@ export function StudioLiveActivities({onOpenRooms}:{onOpenRooms?:()=>void}) {
       <div className="studio-toolbox-actions"><button onClick={() => setDialog('quiz')}><LiveIcon name="plus" />Crear quiz</button><button disabled={uploading} onClick={() => choose('quiz')}><LiveIcon name="quiz" />Importar JSON</button></div>
       {state.quizzes.length > 0 ? <ul className="studio-toolbox-list">{state.quizzes.map((quiz) => { const live = state.active_quiz_id === quiz.id; const answers = state.answers.filter((answer) => answer.quiz_id === quiz.id).length; return <li key={quiz.id} className={`studio-toolbox-item${live ? ' is-live' : ''}`}>
         <span className="studio-toolbox-icon"><LiveIcon name="quiz" /></span>
-        <div><strong title={quiz.question}>{quiz.question}</strong><small><span className="studio-toolbox-chip">{live ? 'En curso' : 'Borrador'}</span>{quiz.options.length} opciones · {answers} {answers === 1 ? 'respuesta' : 'respuestas'}</small></div>
+        <div><strong title={quizTitle(quiz)}>{quizTitle(quiz)}</strong><small><span className="studio-toolbox-chip">{live ? 'En curso' : answers ? 'Cerrado' : 'Borrador'}</span>{quizQuestions(quiz).length === 1 ? '1 pregunta' : `${quizQuestions(quiz).length} preguntas`} · {answers} {answers === 1 ? 'respuesta' : 'respuestas'}</small></div>
         <button className={live ? 'studio-toolbox-secondary' : 'studio-toolbox-primary'} disabled={runtime.busy} onClick={() => void runtime.send({ type: 'publish_quiz', quiz_id: live ? null : quiz.id })}>{live ? 'Cerrar' : 'Publicar'}</button>
-      </li>; })}</ul> : <p className="studio-toolbox-empty">Crea una pregunta o importa un quiz en JSON. No se publica hasta que lo indiques.</p>}
+      </li>; })}</ul> : <p className="studio-toolbox-empty">Crea un quiz o importa un quiz en JSON. No se publica hasta que lo indiques.</p>}
     </StudioToolSection>
     <StudioToolSection id="material" title="Material" icon="book" label="Material de la sesión" meta={state.materials.length}>
       <div className="studio-toolbox-actions"><button disabled={uploading} onClick={() => choose('file')}><LiveIcon name="file" />Archivo</button><button disabled={uploading} onClick={() => choose('reading')}><LiveIcon name="book" />Lectura</button></div>
@@ -105,8 +98,13 @@ export function StudioLiveActivities({onOpenRooms}:{onOpenRooms?:()=>void}) {
     </StudioToolSection>
     <p role="status" className="studio-toolbox-status">{uploading ? 'Subiendo contenido…' : notice}</p>
   </div>
-    {dialog && <StudioDialog title={dialog === 'rooms' ? 'Preparar salas de práctica' : dialog === 'quiz' ? 'Crear quiz' : 'Crear práctica'} onClose={() => setDialog(null)}><form onSubmit={(event) => void create(event)}>
-      {dialog === 'rooms' ? <><p>{participants} participantes conectados. La asignación será académica; Zoom administra el audio y video de sus salas.</p><label>Distribuir por<SelectDropdown aria-label="Distribuir por" value={mode} onChange={(next) => setMode(next as typeof mode)} options={[{ value: 'size', label: 'Participantes por sala' }, { value: 'count', label: 'Número de salas' }]} /></label><StudioNumberField label={mode === 'size' ? 'Personas por sala' : 'Número de salas'} value={value} onChange={setValue} min={1} max={50} /></> : dialog === 'practice' ? <><label>Título<input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>Instrucciones<textarea required maxLength={2000} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label></> : <><label>Pregunta<input required maxLength={300} value={question} onChange={(event) => setQuestion(event.target.value)} /></label><fieldset><legend>Selecciona la respuesta correcta</legend>{options.map((option, index) => <label key={index} className="studio-quiz-option"><input type="radio" name="correct" checked={correct === index} onChange={() => setCorrect(index)} aria-label={`Correcta ${index + 1}`} /><input aria-label={`Opción ${index + 1}`} required maxLength={120} value={option} onChange={(event) => setOptions((previous) => previous.map((item, position) => position === index ? event.target.value : item))} /></label>)}</fieldset></>}
+    {dialog === 'quiz' && <StudioQuizEditor busy={runtime.busy} onClose={() => setDialog(null)} onSave={async quiz => {
+      const saved = await runtime.send({ type: 'quiz', quiz });
+      if (saved) setNotice('Quiz guardado en Academy.');
+      return saved;
+    }} />}
+    {dialog && dialog !== 'quiz' && <StudioDialog title={dialog === 'rooms' ? 'Preparar salas de práctica' : 'Crear práctica'} onClose={() => setDialog(null)}><form onSubmit={(event) => void create(event)}>
+      {dialog === 'rooms' ? <><p>{participants} participantes conectados. La asignación será académica; Zoom administra el audio y video de sus salas.</p><label>Distribuir por<SelectDropdown aria-label="Distribuir por" value={mode} onChange={(next) => setMode(next as typeof mode)} options={[{ value: 'size', label: 'Participantes por sala' }, { value: 'count', label: 'Número de salas' }]} /></label><StudioNumberField label={mode === 'size' ? 'Personas por sala' : 'Número de salas'} value={value} onChange={setValue} min={1} max={50} /></> : <><label>Título<input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>Instrucciones<textarea required maxLength={2000} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label></>}
       <button type="submit" className="studio-primary-button" disabled={runtime.busy || dialog === 'rooms' && !participants}>Guardar en Learning</button><p role="status">{notice}</p>
     </form></StudioDialog>}
   </aside>;

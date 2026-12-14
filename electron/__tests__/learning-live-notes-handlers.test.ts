@@ -52,6 +52,21 @@ describe('handler de notas Learning', () => {
     mocks.notes.mockResolvedValueOnce({ success: true });
     expect(await handler({}, { ...ref, operation: { type: 'context' } })).toEqual({ success: true });
   });
+
+  it('atiende una sola petición a SofLIA a la vez sin bloquear el autoguardado', async () => {
+    const handler = ipc._getHandler('learning-live:notes');
+    const assist = { ...ref, operation: { type: 'assist', note_id: '00000000-0000-4000-8000-000000000051', action: 'summarize' } };
+    let finish!: (value: unknown) => void;
+    mocks.notes.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const first = handler({}, assist);
+    expect(await handler({}, assist)).toMatchObject({ success: false, code: 'rate_limited' });
+    mocks.notes.mockResolvedValueOnce({ success: true, note: null });
+    expect(await handler({}, { ...ref, operation: { type: 'update', note_id: '00000000-0000-4000-8000-000000000051', title: 'Idea' } })).toMatchObject({ success: true });
+    finish({ success: true, assistant: { text: 'ok' } });
+    expect(await first).toEqual({ success: true, assistant: { text: 'ok' } });
+    mocks.notes.mockResolvedValueOnce({ success: true, assistant: { text: 'otra' } });
+    expect(await handler({}, assist)).toEqual({ success: true, assistant: { text: 'otra' } });
+  });
 });
 
 describe('handler de captura del escenario', () => {

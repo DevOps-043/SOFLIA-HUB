@@ -99,6 +99,7 @@ describe('diseño del estudio del instructor', () => {
     for (const index of [1, 2, 3]) fireEvent.change(screen.getByRole('textbox', { name: `Opción ${index}` }), { target: { value: 'Igual' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preparar quiz' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Escribe una pregunta y respuestas distintas.');
+    fireEvent.click(screen.getByRole('radio', { name: 'Respuesta correcta 2' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Opción 2' }), { target: { value: 'Dos' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Opción 3' }), { target: { value: 'Tres' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preparar quiz' }));

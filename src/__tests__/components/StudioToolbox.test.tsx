@@ -42,6 +42,30 @@ const renderToolbox = (value = runtime()) => render(<StudioRuntimeContext.Provid
 const header = (name: RegExp) => screen.getByRole('button', { name });
 
 describe('caja de herramientas del instructor', () => {
+  it('guarda juntas una pregunta calificada y otra abierta sin publicar', async () => {
+    const value = runtime();
+    renderToolbox(value);
+    fireEvent.click(header(/^Quizzes/));
+    fireEvent.click(header(/^Crear quiz/));
+    const fill = (label: string, text: string) => fireEvent.change(screen.getByLabelText(label), { target: { value: text } });
+    fill('Título del quiz', 'Repaso');
+    fill('Tu pregunta', 'Elige');
+    fireEvent.click(header(/^Quitar opción 3/));
+    fill('Opción 1', 'Uno');
+    fill('Opción 2', 'Dos');
+    fireEvent.click(screen.getByLabelText('Respuesta correcta 2'));
+    fireEvent.click(header(/^Añadir pregunta/));
+    fireEvent.click(header(/^Abierta/));
+    fill('Tu pregunta', 'Explica');
+    fireEvent.click(header(/^Guardar en Academy/));
+    expect(await screen.findByText('Quiz guardado en Academy.')).toBeInTheDocument();
+    expect(value.send).toHaveBeenCalledWith({ type: 'quiz', quiz: {
+      id: expect.any(String), title: 'Repaso', questions: [
+        { id: expect.any(String), kind: 'choice', question: 'Elige', options: ['Uno', 'Dos'], correct: 1 },
+        { id: expect.any(String), kind: 'open', question: 'Explica' },
+      ],
+    } });
+  });
   it('organiza secciones plegables con valores iniciales y sin el resumen de preparación', () => {
     renderToolbox();
     for (const name of [/^Conducción/, /^Documentos/, /^Actividades/]) expect(header(name)).toHaveAttribute('aria-expanded', 'true');

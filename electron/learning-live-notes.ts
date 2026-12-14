@@ -8,8 +8,11 @@ export interface LearningLiveNotesDependencies {
   fetcher?: typeof fetch;
 }
 
-const MAX_REQUEST_BYTES = 64 * 1024;
-const MAX_RESPONSE_BYTES = 512 * 1024;
+const MAX_REQUEST_BYTES = 128 * 1024;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+// SofLIA redacta sobre la nota completa: su operación tiene más plazo que leer o guardar.
+const ASSIST_TIMEOUT_MS = 45_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 const integrationUnavailable = 'La integración de notas aún no está habilitada en Learning.';
 
 /** Traduce el estado HTTP de Learning a un error estable; nunca expone el detalle remoto. */
@@ -39,13 +42,17 @@ export async function requestLearningLiveNotes(input: unknown, deps: LearningLiv
     const identity = await deps.getIdentity();
     if (!identity) return { success: false, code: 'not_ready', error: 'Inicia sesión para usar tus notas.' };
     const response = await (deps.fetcher || fetch)(endpoint, {
-      method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+      method: 'POST', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(parsed.data.operation.type === 'assist' ? ASSIST_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${identity.accessToken}` }, body,
     });
     if (!response.ok) return await rejection(response);
     const result = liveNotesResponseSchema.parse(await readLearningResponse(response, MAX_RESPONSE_BYTES));
     const operation = parsed.data.operation;
+    // Learning debe confirmar la misma nota (o la lección elegida al crearla); si no, se descarta la respuesta completa.
     if (operation.type === 'create' && result.note && result.note.lesson_id !== operation.lesson_id) throw new Error('Nota de otra lección');
+    if ((operation.type === 'get' || operation.type === 'update') && result.note && result.note.id !== operation.note_id) throw new Error('Nota distinta');
+    if (result.assistant && operation.type !== 'assist') throw new Error('Respuesta de SofLIA inesperada');
     if ((await deps.getIdentity())?.userId !== identity.userId) return { success: false, code: 'not_ready', error: 'La cuenta cambió durante la solicitud.' };
     return { success: true, ...result };
   } catch { return { success: false, code: 'unavailable', error: 'No se pudieron sincronizar tus notas con Learning.' }; }

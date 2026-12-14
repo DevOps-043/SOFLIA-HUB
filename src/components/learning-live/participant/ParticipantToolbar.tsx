@@ -6,12 +6,16 @@ import { useStudioMediaRuntime } from '../instructor/StudioMediaContext';
 import { useStudioRuntime } from '../instructor/StudioRuntimeContext';
 import { ParticipantRooms } from './ParticipantRooms';
 import { useMovableToolbar } from './useMovableToolbar';
+import { SessionRatingDialog, StarIcon } from './rating/SessionRating';
+import { markRatingPrompted, useSessionRating, wasRatingPrompted } from './rating/useSessionRating';
 
 export function ParticipantToolbar({onClose}:{onClose:()=>void}) {
   const media=useStudioMediaRuntime()!,runtime=useStudioRuntime()!;
   const {root:toolbarRef,style:toolbarStyle,collapsed,handle}=useMovableToolbar();
   const controlsId=useId();
   const [audio,setAudio]=useState(false),[rooms,setRooms]=useState(false),[reactions,setReactions]=useState(false),[notice,setNotice]=useState('');
+  const [rating,setRating]=useState<'manual'|'leave'|null>(null);
+  const sessionRating=useSessionRating(runtime.reference,runtime.snapshot);
   const calls=media.calls,handRaised=!!calls?.handRaised,audioNotice=calls?.audioNotice??null;
   const {state,user_id,participation_version}=runtime.snapshot;
   const member=state.members.find(item=>item.user_id===user_id);
@@ -26,6 +30,12 @@ export function ParticipantToolbar({onClose}:{onClose:()=>void}) {
     setNotice(handRaised?'':'El instructor ve tu mano levantada.');
   }
   const audioMessage=audioNotice==='unmute-request'?'El instructor te pide activar tu micrófono.':audioNotice==='muted-by-host'?'El instructor silenció tu micrófono.':audioNotice==='mic-locked'?'El instructor desactivó los micrófonos del grupo. Levanta la mano para pedir la palabra.':audioNotice==='hand-lowered'?'El instructor bajó tu mano.':audioNotice==='signal-error'?'No se pudo avisar al instructor. Reintenta en un momento.':'';
+  // Al salir se invita una sola vez a calificar; se omite con un clic y no retiene la salida.
+  function leave() {
+    const sessionId=runtime.snapshot.session_id;
+    if(!runtime.reference||sessionRating.rating||wasRatingPrompted(sessionId)){onClose();return;}
+    markRatingPrompted(sessionId);setRating('leave');
+  }
   function toggle(kind:'mic'|'camera') {
     if(!media.zoomConnected){setNotice('Podrás activar tus dispositivos cuando se conecte la transmisión.');return;}
     if(kind==='mic') media.muteZoom();
@@ -44,8 +54,10 @@ export function ParticipantToolbar({onClose}:{onClose:()=>void}) {
       <span className="studio-dock-divider"/><button aria-label={handRaised?'Bajar la mano':'Levantar la mano'} aria-pressed={handRaised} className={handRaised?'is-active':''} title={handRaised?'Bajar la mano':'Avisar al instructor que quieres hablar'} disabled={blocked} onClick={hand}><LiveIcon name="hand"/><span>{handRaised?'Bajar mano':'Levantar mano'}</span></button>
       {participation_version===1&&<button aria-label="Reacciones" aria-expanded={reactions} disabled={blocked||!state.moderation.reactions||runtime.busy} onClick={()=>setReactions(!reactions)}><LiveIcon name="smile"/></button>}
       <span className="studio-dock-divider"/><button aria-label="Salas" aria-expanded={rooms} title={room?.name||'Ver mi sala asignada'} onClick={()=>setRooms(true)}><LiveIcon name="users"/><span>{room?.name||'Salas'}</span></button><span className="studio-dock-divider"/>
-      <button className="studio-leave-control" aria-label="Salir del aula" onClick={onClose}><LiveIcon name="logout"/><span>Salir</span></button>
+      <button aria-label="Calificar clase" aria-haspopup="dialog" title={sessionRating.rating?`Calificaste la clase con ${sessionRating.rating.rating} de 5`:'Calificar clase'} className={sessionRating.rating?'is-rated':''} onClick={()=>setRating('manual')}><StarIcon className="participant-rating-icon"/></button>
+      <button className="studio-leave-control" aria-label="Salir del aula" onClick={leave}><LiveIcon name="logout"/><span>Salir</span></button>
       </div>
     </nav>
-  </div>{audio&&<StudioAudioSettings onClose={()=>setAudio(false)}/>} {rooms&&<ParticipantRooms onClose={()=>setRooms(false)}/>}</>;
+  </div>{audio&&<StudioAudioSettings onClose={()=>setAudio(false)}/>} {rooms&&<ParticipantRooms onClose={()=>setRooms(false)}/>}
+    {rating&&<SessionRatingDialog state={sessionRating} mode={rating} onClose={()=>setRating(null)} onLeave={()=>{setRating(null);onClose();}}/>}</>;
 }

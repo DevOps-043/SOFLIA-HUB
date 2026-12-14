@@ -11,8 +11,39 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const studioReferenceSchema = z.object({ organization_slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100), session_id: id }).strict();
 export const studioSceneSchema = z.object({ id, name: text(60), kind: z.enum(['slide', 'screen', 'image', 'video']), title: text(160), description: z.string().max(500), asset_path: z.string().max(500).optional() }).strict();
 export const studioMaterialSchema = z.object({ id, name: text(160), kind: z.enum(['file', 'reading', 'quiz']), asset_path: text(500), mime: text(100), bytes: z.number().int().min(1).max(25 * 1024 * 1024) }).strict();
-const quizBase = z.object({ id, question: text(300), options: z.array(text(120)).min(2).max(6).refine((items) => new Set(items).size === items.length), correct: z.number().int().min(0).max(5) }).strict();
-export const studioQuizSchema = quizBase.refine((quiz) => quiz.correct < quiz.options.length);
+export const STUDIO_QUIZ_HEADER = 'X-Soflia-Studio-Quiz';
+export const MAX_QUIZ_QUESTIONS = 20;
+export const MAX_OPEN_ANSWER = 500;
+const optionIndex = z.number().int().min(0).max(5);
+const quizBase = z.object({
+  id, question: text(300),
+  options: z.array(text(120)).min(2).max(6).refine(items => new Set(items).size === items.length),
+  correct: optionIndex,
+}).strict();
+const openQuestion = z.object({ id, question: text(300), kind: z.literal('open') }).strict();
+const choice = quizBase.extend({ kind: z.literal('choice') });
+const validKey = (item: { correct: number; options: string[] }) => item.correct < item.options.length;
+const uniqueQuestions = (items: { id: string }[]) => new Set(items.map(item => item.id)).size === items.length;
+const quizSet = z.object({
+  id, title: text(160),
+  questions: z.array(z.union([openQuestion, choice.refine(validKey)])).min(1).max(MAX_QUIZ_QUESTIONS).refine(uniqueQuestions),
+}).strict();
+export const studioQuizSchema = z.union([quizBase.refine(validKey), quizSet])
+  .refine(quiz => new TextEncoder().encode(JSON.stringify(quiz)).length <= 30000, 'El quiz supera 30 KB.');
+export type StudioQuizSet = z.infer<typeof quizSet>;
+const visibleChoice = choice.extend({ correct: optionIndex.optional() });
+const visibleQuiz = z.union([
+  visibleChoice.omit({ kind: true }),
+  quizSet.extend({ questions: z.array(z.union([openQuestion, visibleChoice])).min(1).max(MAX_QUIZ_QUESTIONS).refine(uniqueQuestions) }),
+]);
+export type VisibleQuiz = z.infer<typeof visibleQuiz>;
+export function quizQuestions(quiz: VisibleQuiz) {
+  return 'questions' in quiz ? quiz.questions : [{ ...quiz, kind: 'choice' as const }];
+}
+export function quizTitle(quiz: VisibleQuiz) {
+  return 'title' in quiz ? quiz.title : quiz.question;
+}
+const quizResponse = { quiz_id: id, question_id: id.optional(), answer: z.union([optionIndex, text(MAX_OPEN_ANSWER)]) };
 const practice = studioPracticeSchema;
 export const studioRoomActivitySchema=z.object({practice_id:id.nullable(),mode:z.enum(['size','count']),value:z.number().int().min(1).max(50),opened_at:z.string().datetime()}).strict();
 export const studioClockSchema = z.object({ mode: z.enum(['timer', 'stopwatch']), seconds: z.number().int().min(0).max(86400), running: z.boolean(), alarm: z.boolean().optional(), updated_at: z.string().datetime() }).strict();
@@ -37,7 +68,7 @@ export const studioCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('remove_material'), material_id: id }).strict(),
   z.object({ type: z.literal('quiz'), quiz: studioQuizSchema }).strict(),
   z.object({ type: z.literal('publish_quiz'), quiz_id: id.nullable() }).strict(),
-  z.object({ type: z.literal('answer_quiz'), quiz_id: id, answer: z.number().int().min(0).max(5) }).strict(),
+  z.object({ type: z.literal('answer_quiz'), ...quizResponse }).strict(),
   z.object({ type: z.literal('practice'), practice }).strict(),
   z.object({ type: z.literal('submit_practice'), practice_id: id, content: text(2000) }).strict(),
   z.object({ type: z.literal('clock'), clock: studioClockSchema.omit({ updated_at: true }) }).strict(),
@@ -80,6 +111,7 @@ export const studioOperationSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('command'), id, revision: z.number().int().nonnegative(), command: studioCommandSchema }).strict(),
   z.object({ type: z.literal('zoom'), recording_notice_version: z.literal(STUDIO_RECORDING_NOTICE_VERSION).optional() }).strict(),
   z.object({ type: z.literal('upload'), name: text(160), mime: text(100), bytes: z.number().int().min(1).max(25 * 1024 * 1024) }).strict(),
+  z.object({ type: z.literal('rate'), rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).optional() }).strict(),
 ]);
 export const studioRequestSchema = studioReferenceSchema.extend({ operation: studioOperationSchema, participation_version:z.literal(1).optional() }).strict();
 export const studioStateSchema = z.object({
@@ -97,12 +129,15 @@ export const studioStateSchema = z.object({
   scenes: z.array(studioSceneSchema).max(12), active_scene_id: id.nullable(),
   materials: z.array(studioMaterialSchema).max(20),
   quizzes: z.array(studioQuizSchema).max(20), active_quiz_id: id.nullable(),
-  answers: z.array(z.object({ quiz_id: id, user_id: id, answer: z.number().int().min(0).max(5) }).strict()).max(10000),
+  answers: z.array(z.object({ user_id: id, ...quizResponse }).strict()).max(10000),
   practices: z.array(practice).max(20),
   submissions: z.array(z.object({ practice_id: id, user_id: id, content: text(2000), created_at: z.string().datetime() }).strict()).max(500),
   clock: studioClockSchema.nullable(),
 }).strict();
 export type StudioState = z.infer<typeof studioStateSchema>;
+// Hub anteriores validan el snapshot con .strict(): solo reciben `my_rating` si negocian esta cabecera.
+export const STUDIO_RATING_HEADER = 'X-Soflia-Studio-Rating';
+export const studioRatingSchema = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().max(1000).nullable(), updated_at: z.string().datetime() }).strict();
 export const studioSnapshotSchema = z.object({
   preparation_delivery: preparationDeliverySchema.optional(),
   session_status:z.enum(['scheduled','live','ended','cancelled']).optional(),
@@ -110,12 +145,13 @@ export const studioSnapshotSchema = z.object({
   rooms_version:z.literal(1).optional(),
   participation_version:z.literal(1).optional(),
   session_id: id, user_id: id, can_manage: z.boolean(), title: text(160), server_time: z.string().datetime(),
-  state: studioStateSchema.omit({ engine_payload_hash: true, published_document_ids: true, quizzes: true }).extend({ quizzes: z.array(quizBase.omit({ correct: true }).extend({ correct: z.number().int().min(0).max(5).optional() })).max(20) }),
+  state: studioStateSchema.omit({ engine_payload_hash: true, published_document_ids: true, quizzes: true }).extend({ quizzes: z.array(visibleQuiz).max(20) }),
   published_documents: z.array(publishedSessionDocumentSchema).max(14).optional(),
   asset_urls: z.record(z.string(), z.string().url().max(4096)),
+  my_rating: studioRatingSchema.optional(),
 }).strict().superRefine((snapshot, context) => {
   if (!snapshot.can_manage && (snapshot.state.engine_preparation || snapshot.preparation_delivery ||
-    snapshot.state.quizzes.some(quiz => quiz.correct !== undefined || quiz.id !== snapshot.state.active_quiz_id) ||
+    snapshot.state.quizzes.some(quiz => quizQuestions(quiz).some(item => 'correct' in item && item.correct !== undefined) || quiz.id !== snapshot.state.active_quiz_id) ||
     snapshot.state.answers.some(answer => answer.user_id !== snapshot.user_id) ||
     snapshot.state.submissions.some(submission => submission.user_id !== snapshot.user_id))) {
     context.addIssue({ code: 'custom', message: 'El snapshot contiene contenido reservado para otra audiencia.' });
@@ -126,5 +162,5 @@ const meetingJoinSchema = z.object({ provider: z.literal("zoom-meeting").optiona
 export const videoJoinSchema = z.object({ provider: z.literal("zoom-video"), sessionName: text(200), token: text(4096), userName: text(160), password: z.string().min(1).max(10), recording_required: z.literal(true).default(true) }).strict();
 export const zoomJoinSchema = z.union([meetingJoinSchema, videoJoinSchema]);
 export type ZoomJoin = z.infer<typeof zoomJoinSchema>;
-export const studioResponseSchema = z.object({ tutor_answer: text(1800).optional(), snapshot: studioSnapshotSchema.optional(), zoom: zoomJoinSchema.optional(), recording_snapshot: recordingSnapshotSchema.optional(), playback: recordingResponseSchema.shape.playback, upload: z.object({ path: text(500), token: text(8192), url: z.string().url().max(4096) }).strict().optional() }).strict();
+export const studioResponseSchema = z.object({ tutor_answer: text(1800).optional(), snapshot: studioSnapshotSchema.optional(), zoom: zoomJoinSchema.optional(), recording_snapshot: recordingSnapshotSchema.optional(), playback: recordingResponseSchema.shape.playback, upload: z.object({ path: text(500), token: text(8192), url: z.string().url().max(4096) }).strict().optional(), rating: studioRatingSchema.optional() }).strict();
 export type StudioResult = ({ success: true } & z.infer<typeof studioResponseSchema>) | { success: false; code: 'not_ready' | 'access_denied' | 'conflict' | 'rate_limited' | 'unavailable'; error: string };

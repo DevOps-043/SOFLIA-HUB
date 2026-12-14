@@ -205,6 +205,19 @@ describe('aula del participante',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Cerrar actividad'}));fireEvent.click(screen.getByRole('button',{name:'Abrir actividad'}));
     expect(screen.getByRole('textbox',{name:'Tu entrega'})).toHaveValue('');expect(screen.getByRole('button',{name:'Guardar entrega'})).toBeDisabled();
   });
+  it('retoma un quiz mixto y envía solo la abierta pendiente', async () => {
+    snapshot.state.quizzes = [{ id: 'quiz', title: 'Repaso', questions: [
+      { id: 'q1', kind: 'choice', question: 'Elige', options: ['Uno', 'Dos'], correct: 0 },
+      { id: 'q2', kind: 'open', question: 'Explica' },
+    ] }];
+    snapshot.state.answers = [{ quiz_id: 'quiz', question_id: 'q1', user_id: 'student', answer: 0 }];
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir quiz' }));
+    expect(screen.getByRole('button', { name: /AUno/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Explica'), { target: { value: ' Mi idea ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar respuesta' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith({ type: 'answer_quiz', quiz_id: 'quiz', question_id: 'q2', answer: 'Mi idea' }));
+  });
   it('envía el quiz a la sala actual y levanta la mano por la llamada sin escribir en el chat',async()=>{
     snapshot.state.members[0].room_id='room';
     let raised=false;const raiseHand=vi.fn((value:boolean)=>{raised=value;return true;});
@@ -296,11 +309,18 @@ describe('calidad de la pantalla compartida',()=>{
   });
   it('ofrece copiar y guardar en notas cada respuesta de Soflia',async()=>{
     open();fireEvent.click(screen.getByRole('tab',{name:'Soflia'}));
+    expect(screen.getByText(/no se publica en el chat del grupo y el instructor solo ve temas anónimos y agregados para mejorar la clase/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox',{name:'Tu pregunta a Soflia'}),{target:{value:'Ayúdame'}});fireEvent.click(screen.getByRole('button',{name:'Enviar pregunta a Soflia'}));
     const answer=await screen.findByRole('article',{name:'Respuesta de Soflia'});
     expect(within(answer).getByRole('button',{name:'Copiar'})).toBeInTheDocument();
     fireEvent.click(within(answer).getByRole('button',{name:'Guardar en notas'}));
     expect(within(answer).getByRole('textbox',{name:'Título'})).toHaveValue('Ayúdame');
+    expect(within(answer).getByRole('textbox',{name:'Etiquetas de la nota'})).toBeInTheDocument();
+    // Sin referencia de Learning el formulario rápido explica por qué no puede guardar.
+    expect(await within(answer).findByRole('alert')).toHaveTextContent('Abre una sesión para usar tus notas.');
+    expect(within(answer).getByRole('button',{name:'Guardar nota'})).toBeDisabled();
+    fireEvent.click(within(answer).getByRole('button',{name:'Cancelar'}));
+    expect(within(answer).queryByRole('textbox',{name:'Título'})).not.toBeInTheDocument();
   });
   it('abre actividades en una ventana amplia conservando el borrador de la práctica',()=>{
     open();fireEvent.click(screen.getByRole('button',{name:'Abrir actividad'}));

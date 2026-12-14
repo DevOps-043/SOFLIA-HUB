@@ -1,5 +1,5 @@
 // Generado desde Learning. Sincronizar con scripts/quality/sync-learning-studio.mjs.
-import { studioCommandSchema, studioStateSchema, type StudioCommand, type StudioState } from './live-studio.contract';
+import { quizQuestions, studioCommandSchema, studioStateSchema, type StudioCommand, type StudioState } from './live-studio.contract';
 
 export class StudioDomainError extends Error {
   constructor(public code: 'forbidden' | 'invalid' | 'closed' | 'rate_limited', message: string) { super(message); }
@@ -107,14 +107,29 @@ export function applyStudioCommand(previous: StudioState, input: StudioCommand, 
     case 'select_scene': if (command.scene_id && !state.scenes.some((scene) => scene.id === command.scene_id)) invalid('La escena no pertenece a esta sesión'); state.active_scene_id = command.scene_id; break;
     case 'material': state.materials = upsert(state.materials, command.material, 20); break;
     case 'remove_material': state.materials = state.materials.filter((material) => material.id !== command.material_id); break;
-    case 'quiz': state.quizzes = upsert(state.quizzes, command.quiz, 20); break;
+    case 'quiz':
+      if (state.active_quiz_id === command.quiz.id || state.answers.some(item => item.quiz_id === command.quiz.id)) {
+        invalid('No se puede reemplazar un quiz publicado o con respuestas');
+      }
+      state.quizzes = upsert(state.quizzes, command.quiz, 20); break;
     case 'publish_quiz': if (command.quiz_id && !state.quizzes.some((quiz) => quiz.id === command.quiz_id)) invalid('Quiz no encontrado'); state.active_quiz_id = command.quiz_id; break;
     case 'answer_quiz': {
       const quiz = state.quizzes.find((entry) => entry.id === command.quiz_id && entry.id === state.active_quiz_id);
-      if (!quiz || command.answer >= quiz.options.length) invalid('El quiz o la respuesta no están disponibles');
-      if (state.answers.some((answer) => answer.user_id === actor.id && answer.quiz_id === quiz.id)) invalid('Ya respondiste este quiz');
+      if (!quiz) invalid('El quiz o la respuesta no están disponibles');
+      const question = 'questions' in quiz
+        ? quiz.questions.find(item => item.id === command.question_id)
+        : command.question_id ? undefined : { ...quiz, kind: 'choice' as const };
+      if (!question || (question.kind === 'open'
+        ? typeof command.answer !== 'string'
+        : typeof command.answer !== 'number' || command.answer >= question.options.length)) {
+        invalid('El quiz o la respuesta no están disponibles');
+      }
+      if (state.answers.some(answer => answer.user_id === actor.id && answer.quiz_id === quiz.id &&
+        answer.question_id === command.question_id)) invalid('Ya respondiste esta pregunta');
       if (state.answers.length >= 10000) invalid('Se alcanzó el límite de respuestas');
-      state.answers.push({ quiz_id: quiz.id, user_id: actor.id, answer: command.answer }); break;
+      state.answers.push({ quiz_id: quiz.id, user_id: actor.id, answer: command.answer,
+        ...(command.question_id ? { question_id: command.question_id } : {}) });
+      break;
     }
     case 'practice':
       if(state.rooms.length&&state.room_activity?.practice_id===command.practice.id)invalid('Cierra las salas antes de modificar su actividad');
@@ -168,7 +183,12 @@ export function projectStudioState(state: StudioState, actor: StudioActor, now: 
     members: state.members.filter((member) => Date.parse(now) - Date.parse(member.seen_at) < 90000),
     moderation: { ...state.moderation, restrictions: actor.canManage ? state.moderation.restrictions : state.moderation.restrictions[actor.id] ? { [actor.id]: state.moderation.restrictions[actor.id] } : {} },
     rooms: state.rooms.map((entry) => ({ ...entry, user_ids: actor.canManage || rooms && entry.user_ids.includes(actor.id) ? entry.user_ids : entry.user_ids.filter((user) => user === actor.id) })),
-    quizzes: state.quizzes.filter(quiz => actor.canManage || quiz.id === state.active_quiz_id).map(({ correct, ...quiz }) => actor.canManage ? { ...quiz, correct } : quiz),
+    quizzes: state.quizzes.filter(quiz => actor.canManage || quiz.id === state.active_quiz_id).map(quiz => {
+      if (actor.canManage) return quiz;
+      if (!('questions' in quiz)) return { id: quiz.id, question: quiz.question, options: quiz.options };
+      return { id: quiz.id, title: quiz.title, questions: quizQuestions(quiz).map(item =>
+        item.kind === 'open' ? item : { id: item.id, kind: item.kind, question: item.question, options: item.options }) };
+    }),
     answers: state.answers.filter((answer) => actor.canManage || answer.user_id === actor.id),
     submissions: state.submissions.filter((submission) => actor.canManage || submission.user_id === actor.id),
   };

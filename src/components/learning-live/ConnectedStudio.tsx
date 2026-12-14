@@ -18,6 +18,7 @@ import { LiveIcon } from './LiveIcon';
 import { studioCapture } from '../../services/studio-capture';
 import { useStudioCallSignals } from './instructor/useStudioCallSignals';
 import { StudioLeaveDialog } from './instructor/StudioLeaveDialog';
+import { EndedSessionRating } from './participant/rating/SessionRating';
 import { useStudioVideoQuality } from './instructor/useStudioVideoQuality';
 import type { StudioShareStats } from '../../shared/studio-call';
 import './instructor/studio-runtime.css';
@@ -208,6 +209,8 @@ function StudioConnection({ reference, onClose, onBack, onMinimize, runtime }: C
       <button type="button" onClick={() => leave(onClose)}>Cerrar aula</button>
     </header>
     <StudioLifecycleNotice status={snapshot.session_status} connected={false} busy={false} refresh={() => void runtime.refresh()} />
+    {/* Al terminar la clase se invita una vez al participante a calificarla; es opcional. */}
+    {!snapshot.can_manage && snapshot.session_status === 'ended' && <EndedSessionRating reference={reference} snapshot={snapshot} />}
   </section>;
   const zoomStage = join ? <StudioZoomFrame ref={zoom} join={join} participant={!snapshot.can_manage} onMedia={setZoomMedia} onShare={setZoomSharing} onVisual={setCallVisual} onRecording={setRecordingStatus} onControls={setCallControls} onDevices={setCallDeviceList} onRooms={setRoomsStatus} onCaption={setCaption} onSignal={calls.onSignal} onRoster={calls.onRoster} onAudioNotice={calls.onAudioNotice} onSignalError={calls.onSignalError} onShareStats={setShareStats} onRoomError={(detail,code)=>{roomError.current={detail,code};}} key={videoQuality} quality={videoQuality} onStatus={(connected, error) => { if (sessionClosed.current) return; setConnected(connected); setZoomPending(false); if (!connected) { setJoin(null); setCallVisual(undefined); setRecordingStatus(null); setZoomSharing(false); setCallControls({camera:false,captions:false,captionsEnabled:false}); setCaption(null); setCallDeviceList(null); setShareStats(null); } if (error) setZoomError(error); else if (!connected && !snapshot.can_manage) setZoomError('Se interrumpió la transmisión de la clase.'); }} /> : null;
   return <StudioRuntimeContext.Provider value={{ ...runtime, send, snapshot, reference }}><StudioMediaContext.Provider value={{ ...media, configureProgramAudio:setProgramAudio,programAudioAvailable:join?.provider==='zoom-video',visitRoom,roomNotice,retryRoomAudio,dismissRoomNotice,roomMainFallback,roomsStatus,retryRooms:syncRooms, zoomConnected, zoomPending, connectZoom: () => void connectZoom(), zoomStage, zoomMic: zoomMedia.mic, zoomCamera: zoomMedia.camera, zoomSharing, callVisual, recordingStatus, setCallView, startZoomShare: join?.provider === 'zoom-video' ? () => zoom.current?.command('start-share') : undefined, stopZoomShare: () => zoom.current?.command('stop-share'), listenZoom: join?.provider === 'zoom-video' ? () => zoom.current?.command('listen') : undefined, muteZoom: () => zoom.current?.command('toggle-mic'), toggleZoomCamera: () => zoom.current?.command('toggle-camera'), callControls, callDevices:callDeviceList, refreshCallDevices, selectCallDevice:(choice)=>zoom.current?.command('select-device',choice), caption, calls, shareStats: zoomSharing || callVisual?.remoteShare ? shareStats : null, videoQuality, setVideoQuality: (next) => {
