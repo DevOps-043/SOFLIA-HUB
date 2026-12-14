@@ -15,14 +15,14 @@ const quizBase = z.object({ id, question: text(300), options: z.array(text(120))
 export const studioQuizSchema = quizBase.refine((quiz) => quiz.correct < quiz.options.length);
 const practice = studioPracticeSchema;
 export const studioRoomActivitySchema=z.object({practice_id:id.nullable(),mode:z.enum(['size','count']),value:z.number().int().min(1).max(50),opened_at:z.string().datetime()}).strict();
-export const studioClockSchema = z.object({ mode: z.enum(['timer', 'stopwatch']), seconds: z.number().int().min(0).max(86400), running: z.boolean(), updated_at: z.string().datetime() }).strict();
+export const studioClockSchema = z.object({ mode: z.enum(['timer', 'stopwatch']), seconds: z.number().int().min(0).max(86400), running: z.boolean(), alarm: z.boolean().optional(), updated_at: z.string().datetime() }).strict();
 export const studioReactionSchema=z.enum(['👏','👍','💡','❤️','🎉','😂']);
 export const studioCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('publish_document'), document_id: text(200), published: z.boolean() }).strict(),
   z.object({type:z.literal('reaction'),emoji:studioReactionSchema,room_id:id.nullable()}).strict(),
   z.object({type:z.literal('chat_interval'),seconds:z.number().int().min(0).max(300)}).strict(),
   z.object({ type: z.literal('post'), content: text(2000), question: z.boolean(), room_id: id.nullable() }).strict(),
-  z.object({ type: z.literal('moderation'), locked: z.boolean(), reactions: z.boolean() }).strict(),
+  z.object({ type: z.literal('moderation'), locked: z.boolean(), reactions: z.boolean(), soflia: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('restrict'), user_id: id, restriction: z.enum(['none', 'chat', 'blocked']) }).strict(),
   z.object({ type: z.literal('presence'), room_id: id.nullable(), leave: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('rooms'), mode: z.enum(['size', 'count']), value: z.number().int().min(1).max(50) }).strict(),
@@ -52,6 +52,13 @@ export const STUDIO_TUTOR_POLICY_REQUIRED = 'Activa el consentimiento vigente de
 export const STUDIO_TUTOR_UNAVAILABLE = 'SofLIA no pudo responder. Puedes reintentar.';
 export const STUDIO_TUTOR_ROOM_CHANGED = 'La pregunta o su sala ya no están disponibles.';
 export const STUDIO_TUTOR_PENDING = 'SofLIA está atendiendo una consulta. Espera un momento antes de reintentar.';
+// Hub anteriores validan moderation con .strict(): solo reciben `soflia` si negocian esta cabecera.
+export const STUDIO_TUTOR_SETTINGS_HEADER = 'X-Soflia-Studio-Tutor-Settings';
+// Hub anteriores validan el reloj con .strict(): solo reciben `clock.alarm` si negocian esta cabecera.
+export const STUDIO_CLOCK_ALARM_HEADER = 'X-Soflia-Studio-Clock-Alarm';
+export const STUDIO_TUTOR_DISABLED = 'El instructor no habilitó a SofLIA en el chat de esta sesión.';
+// Hub agrega a la consulta privada una descripción automática de lo proyectado tras este encabezado.
+export const STUDIO_TUTOR_SCREEN_HEADING = '[Transmisión actual — descripción automática]';
 const studioTutorReplySchema = z.object({ post_id: id, user_id: id, answer: text(1800) }).strict();
 export const studioTutorMessageSchema = z.object({ role: z.enum(['user', 'model']), text: text(1800) }).strict();
 
@@ -80,7 +87,7 @@ export const studioStateSchema = z.object({
   engine_preparation: engineConductionSchema.optional(),
   engine_payload_hash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   published_document_ids: z.array(text(200)).max(14).optional(),
-  moderation: z.object({ locked: z.boolean(), reactions: z.boolean(), message_interval_seconds:z.number().int().min(0).max(300).default(0), restrictions: z.record(id, z.enum(['chat', 'blocked'])) }).strict(),
+  moderation: z.object({ locked: z.boolean(), reactions: z.boolean(), soflia: z.boolean().optional(), message_interval_seconds:z.number().int().min(0).max(300).default(0), restrictions: z.record(id, z.enum(['chat', 'blocked'])) }).strict(),
   reaction_events:z.array(z.object({id,user_id:id,author:text(160),emoji:studioReactionSchema,room_id:id.nullable(),created_at:z.string().datetime()}).strict()).max(100).default([]),
   participation:z.record(id,z.object({last_message_at:z.string().datetime().optional(),last_reaction_at:z.string().datetime().optional()}).strict()).refine(items=>Object.keys(items).length<=5000).default({}),
   messages: z.array(z.object({ id, user_id: id, author: text(160), instructor: z.boolean(), content: text(2000), question: z.boolean(), room_id: id.nullable(), created_at: z.string().datetime() }).strict()).max(100),

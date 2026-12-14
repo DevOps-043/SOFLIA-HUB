@@ -350,7 +350,7 @@ aprobación fabricada del renderer. El servicio comprueba capacidad, política,
 perfil y control humano; el borrado pregunta en main. Responde con biblioteca
 versionada, cancelación o error saneado. No existe IPC de ejecución de atajos.
 
-La allowlist actual contiene 555 canales derivados de cinco arrays (86, 54, 63, 162, 190). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
+La allowlist actual contiene 567 canales derivados de cinco arrays (86, 54, 63, 174, 190). El numero es verificable en `electron/preload/channel-group-*.ts`; si cambia,
 el catalogo y su validador deben actualizarse juntos.
 
 | Namespace | Canales | Proposito |
@@ -384,6 +384,21 @@ durante login y `app:learning-session` anuncia solicitudes recibidas en caliente
 El contrato y los pasos de despliegue están en
 [la integración Learning](../../openspec/changes/launch-learning-live-sessions/integration.md).
 
+`learning-live:notes` recibe `{ organization_slug, session_id, operation }`
+validado con el espejo `src/shared/live-notes.contract.ts` (`context`, `list`,
+`create`, `delete`). Solo responde al documento principal de la ventana de Hub,
+comparte el límite de cuatro operaciones del aula y main reenvía a
+`/api/auth/live/notes` con bearer, 15 s, cuerpo de hasta 64 KiB y respuesta de
+hasta 512 KiB; los estados HTTP se traducen a `not_ready`, `access_denied`,
+`unavailable` o `rate_limited` sin exponer el detalle de Learning.
+`learning-live:capture-stage` recibe un rectángulo CSS `{ x, y, width, height }`
+del escenario de clase, también solo desde el documento principal de Hub. Main
+lo escala por el zoom, lo recorta al área de contenido de la propia ventana,
+captura con `capturePage`, reduce a 1024 px de ancho y devuelve un JPEG en data
+URL de hasta 1.5 MB. Admite una captura a la vez y 1500 ms entre capturas.
+
+<!-- evidence: electron/learning-live-notes.ts -->
+<!-- evidence: electron/learning-stage-capture.ts -->
 <!-- evidence: electron/learning-live-handlers.ts -->
 <!-- evidence: electron/preload/learning-live-api.ts -->
 <!-- evidence: src/services/learning-live-service.ts -->

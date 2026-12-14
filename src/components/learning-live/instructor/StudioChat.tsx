@@ -5,6 +5,9 @@ import { STUDIO_COMMANDS, type StudioMessage, type StudioRoom } from './studio-t
 import { StudioNumberField } from './StudioNumberField';
 import { StudioReactionPicker } from '../StudioReactionPicker';
 import { useStudioTime } from '../useStudioTime';
+import { hasStudioTutorMention } from '../../../shared/live-studio.contract';
+import avatarBadge from '../../../assets/soflia-avatar/badge-idle.png';
+import './studio-chat-soflia.css';
 
 export function StudioChat({ initialMessages = [], room = null, compact = false, hidden }: { initialMessages?: StudioMessage[]; room?: StudioRoom | null; compact?: boolean; hidden?: boolean }) {
   const runtime = useStudioRuntime();
@@ -31,7 +34,10 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
   const lastPost=runtime?.snapshot.state.participation?.[runtime.snapshot.user_id]?.last_message_at;
   const serverNow=useStudioTime(runtime?.snapshot.server_time??'',lastPost&&interval>0&&!canManage?Date.parse(lastPost)+interval*1000:undefined);
   const remaining=!canManage&&interval>0&&lastPost?Math.max(0,Math.ceil((Date.parse(lastPost)+interval*1000-serverNow)/1000)):0;
-  const [soflia, setSoflia] = useState(false);
+  const [localSoflia, setLocalSoflia] = useState(false);
+  // Learning decide si SofLIA responde menciones en el chat de esta sesión; el valor ausente equivale a deshabilitado.
+  const soflia = runtime ? runtime.snapshot.state.moderation.soflia === true : localSoflia;
+  const [asking, setAsking] = useState<string | null>(null);
   const [moderation, setModeration] = useState(false);
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [localRestricted, setRestricted] = useState<string[]>([]);
@@ -43,6 +49,12 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
   const blocked = runtime ? Object.keys(runtime.snapshot.state.moderation.restrictions).filter((id) => runtime.snapshot.state.moderation.restrictions[id] === 'blocked') : localBlocked;
   function setLocked(value: boolean) { if (runtime) void runtime.send({ type: 'moderation', locked: value, reactions }); else setLocalLocked(value); }
   function setReactions(value: boolean) { if (runtime) void runtime.send({ type: 'moderation', locked, reactions: value }); else setLocalReactions(value); }
+  async function setSoflia(value: boolean) {
+    if (!runtime) { setLocalSoflia(value); return; }
+    const success = await runtime.send({ type: 'moderation', locked, reactions, soflia: value });
+    setNotice(success ? value ? 'SofLIA responderá en el chat cuando alguien la mencione con @SofLIA.' : 'SofLIA ya no responderá menciones en el chat.' : 'Learning no aceptó el cambio. Verifica que Learning esté actualizado.');
+  }
+  const replies = runtime?.snapshot.tutor_replies ?? [];
   const [tab, setTab] = useState<'all' | 'questions'>('all');
   const [notice, setNotice] = useState('');
   const messageList = useRef<HTMLDivElement>(null);
@@ -76,11 +88,23 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
       let command;
       if (text === '/silenciar' || text === '/abrir') command = { type: 'moderation' as const, locked: text === '/silenciar', reactions };
       else if (text === '/reacciones') command = { type: 'moderation' as const, locked, reactions: !reactions };
-      else if (text.startsWith('/')) { setNotice('Comandos disponibles: /silenciar · /abrir · /reacciones. SofLIA requiere política y consentimiento vigentes.'); return; }
+      else if (text === '/soflia') { setDraft(''); await setSoflia(!soflia); return; }
+      else if (text.startsWith('/')) { setNotice(`Comandos disponibles: ${STUDIO_COMMANDS}`); return; }
       else command = { type: 'post' as const, content: text, question: text.endsWith('?') || text.includes('¿'), room_id: room?.id ?? null };
+      const mention = command.type === 'post' && hasStudioTutorMention(text);
+      if (mention && !soflia && !canManage) { setNotice('El instructor no habilitó a SofLIA en este chat. Puedes preguntarle en la pestaña Soflia.'); return; }
+      // El identificador del comando es el del mensaje: Learning responde la mención sobre ese mismo post.
+      const id = crypto.randomUUID();
       sending.current=true;
       try {
-        if (await runtime.send(command)) { setDraft(previous=>previous===draft?'':previous); setNotice(''); }
+        if (await runtime.send(command, id)) {
+          setDraft(previous=>previous===draft?'':previous); setNotice('');
+          if (mention && runtime.askTutor) {
+            setAsking(id);
+            const error = await runtime.askTutor(id).finally(() => setAsking(current => current === id ? null : current));
+            if (error) setNotice(error);
+          }
+        }
         else setNotice('No se envió el mensaje. Conservamos tu borrador para reintentar.');
       } catch { setNotice('No se envió el mensaje. Conservamos tu borrador para reintentar.'); }
       finally { sending.current=false; }
@@ -121,7 +145,7 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
         <strong><LiveIcon name="shield" />Moderación</strong>
         <label>Solo el instructor puede escribir<input type="checkbox" role="switch" checked={locked} onChange={(event) => setLocked(event.target.checked)} /></label>
         <label>Permitir reacciones<input type="checkbox" role="switch" checked={reactions} onChange={(event) => setReactions(event.target.checked)} /></label>
-        <label>Interacciones con SofLIA<input type="checkbox" role="switch" disabled={!!runtime} title={runtime ? 'Requiere política y consentimiento de IA vigentes' : undefined} checked={soflia} onChange={(event) => setSoflia(event.target.checked)} /></label>
+        <label title="Los participantes podrán mencionar a @SofLIA en el chat. Requiere la IA habilitada en la organización y el consentimiento de cada persona.">Interacciones con SofLIA<input type="checkbox" role="switch" disabled={runtime?.busy} checked={soflia} onChange={(event) => void setSoflia(event.target.checked)} /></label>
         {(!runtime||participation)&&<div><label>Espera entre mensajes de participantes</label><div className="studio-chat-interval"><StudioNumberField label="Intervalo de chat en segundos" min={0} max={300} value={intervalDraft} onChange={setIntervalDraft} compact disabled={runtime?.busy}/><button type="button" disabled={runtime?.busy||intervalDraft===interval} onClick={()=>void saveInterval()}>Aplicar</button></div><small>Segundos · 0 sin espera. El instructor puede escribir sin límite.</small></div>}
         <p>{STUDIO_COMMANDS}</p>
         {runtime && blocked.map((userId) => <button key={userId} disabled={runtime.busy} onClick={() => void runtime.send({ type: 'restrict', user_id: userId, restriction: 'none' })}>Restablecer acceso · {messages.find((message) => message.authorId === userId)?.author || userId.slice(0, 8)}</button>)}
@@ -131,13 +155,13 @@ export function StudioChat({ initialMessages = [], room = null, compact = false,
         {visible.length === 0 && <div className="studio-empty"><LiveIcon name="chat" /><p>La conversación empieza aquí.</p><small>Los mensajes de tu grupo aparecerán en este espacio.</small></div>}
         {visible.map((message) => <article className={`studio-message studio-message-${message.role}`} key={message.id}>
           <span className={`studio-person-avatar avatar-${message.role}`}>{message.role === 'soflia' ? <LiveIcon name="sparkles" /> : message.author.slice(0, 1)}</span>
-          <div><div className="studio-message-author"><strong>{message.author}</strong>{message.role === 'instructor' && <span className="studio-role-badge">INSTRUCTOR</span>}{message.role === 'soflia' && <span className="studio-role-badge ai-badge">ASISTENTE</span>}<time>{message.time}</time></div><p>{message.text}</p>{restricted.includes(message.authorId) && <small className="studio-muted">{runtime ? "Chat restringido" : "Chat restringido · diseño"}</small>}
+          <div><div className="studio-message-author"><strong>{message.author}</strong>{message.role === 'instructor' && <span className="studio-role-badge">INSTRUCTOR</span>}{message.role === 'soflia' && <span className="studio-role-badge ai-badge">ASISTENTE</span>}<time>{message.time}</time></div><p>{message.text}</p>{replies.filter((reply) => reply.post_id === message.id).map((reply) => <div key={reply.post_id + reply.user_id} className="studio-soflia-reply" aria-label="Respuesta de SofLIA"><img src={avatarBadge} alt="" draggable={false} /><div><strong>SofLIA <span className="studio-role-badge ai-badge">ASISTENTE</span></strong><p>{reply.answer}</p></div></div>)}{asking === message.id && <div className="studio-soflia-reply is-pending" role="status"><img src={avatarBadge} alt="" draggable={false} /><span>SofLIA está respondiendo…</span></div>}{restricted.includes(message.authorId) && <small className="studio-muted">{runtime ? "Chat restringido" : "Chat restringido · diseño"}</small>}
           {selectedUser === message.authorId && <div className="studio-user-actions"><button onClick={() => moderateUser('restrict')}>{restricted.includes(message.authorId) ? 'Quitar restricción' : 'Restringir chat'}</button><button onClick={() => moderateUser('block')}>{runtime ? 'Bloquear acceso al aula' : 'Bloquear de la transmisión'}</button><button onClick={() => setSelectedUser(null)}>Cancelar</button></div>}</div>
           {canManage && message.role === 'participant' && <button className="studio-message-menu studio-icon-button" aria-label={`Moderar a ${message.author}`} onClick={() => setSelectedUser(selectedUser === message.authorId ? null : message.authorId)}><LiveIcon name="more" /></button>}
         </article>)}
       </div>
       {participation&&reactionPicker&&<StudioReactionPicker roomId={room?.id??null} onComplete={()=>setReactionPicker(false)}/>}
-      <form className="studio-chat-composer" onSubmit={submit}><label className="studio-sr-only" htmlFor={composerId}>{canManage ? "Tu mensaje como instructor" : "Tu mensaje al grupo"}</label><textarea id={composerId} rows={1} maxLength={2000} placeholder={room ? `Escribe a ${room.name}…` : compact ? 'Escribe al grupo…' : 'Escribe al grupo o usa /comando…'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><div className="studio-composer-actions">{participation&&reactions && <button type="button" className="studio-icon-button" aria-label="Añadir reacción" disabled={runtime?.snapshot.state.moderation.restrictions[runtime.snapshot.user_id]==='blocked'} aria-expanded={reactionPicker} title="Reaccionar en la transmisión" onClick={()=>setReactionPicker(!reactionPicker)}><LiveIcon name="smile" /></button>}<button type="submit" className="studio-send" aria-label={room ? `Enviar mensaje a ${room.name}` : 'Enviar mensaje al grupo'} disabled={!draft.trim() || runtime?.busy || !writable || remaining>0}><LiveIcon name="send" /></button></div></form>
+      <form className="studio-chat-composer" onSubmit={submit}><label className="studio-sr-only" htmlFor={composerId}>{canManage ? "Tu mensaje como instructor" : "Tu mensaje al grupo"}</label><textarea id={composerId} rows={1} maxLength={2000} placeholder={room ? `Escribe a ${room.name}…` : compact ? soflia ? 'Escribe al grupo o menciona a @SofLIA…' : 'Escribe al grupo…' : 'Escribe al grupo o usa /comando…'} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><div className="studio-composer-actions">{participation&&reactions && <button type="button" className="studio-icon-button" aria-label="Añadir reacción" disabled={runtime?.snapshot.state.moderation.restrictions[runtime.snapshot.user_id]==='blocked'} aria-expanded={reactionPicker} title="Reaccionar en la transmisión" onClick={()=>setReactionPicker(!reactionPicker)}><LiveIcon name="smile" /></button>}<button type="submit" className="studio-send" aria-label={room ? `Enviar mensaje a ${room.name}` : 'Enviar mensaje al grupo'} disabled={!draft.trim() || runtime?.busy || !writable || remaining>0}><LiveIcon name="send" /></button></div></form>
       {remaining>0&&<p className="studio-chat-countdown" role="timer" aria-live="off">Puedes enviar otro mensaje en {remaining} s.</p>}
       {notice && <div className="studio-chat-notice" role="status">{notice}</div>}
     </section>

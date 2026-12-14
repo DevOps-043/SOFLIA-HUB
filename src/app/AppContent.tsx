@@ -104,6 +104,12 @@ export function AppContent() {
   const closeLiveRoom = () => { setLiveRoomMinimized(false); liveWorkspace.dismiss(); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
   const minimizeLiveRoom = () => { setLiveRoomMinimized(true); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
   const restoreLiveRoom = () => { setLiveRoomMinimized(false); setIsBrowserWorkspaceOpen(false); setActiveView('live-sessions'); };
+  // Prácticas del aula: la pestaña se abre en el navegador integrado y la clase sigue en segundo plano.
+  const openLiveBrowser = useCallback(async (url?: string) => {
+    const response = await integratedBrowserService.createTab(url);
+    if (!response.success) throw new Error('No se pudo abrir el navegador integrado.');
+    setLiveRoomMinimized(true); setIsBrowserWorkspaceOpen(true);
+  }, []);
   const { getScopedMessagesHandler } = chat;
   const scopedMessagesHandler = useMemo(() => getScopedMessagesHandler(folder.currentFolderId), [folder.currentFolderId, getScopedMessagesHandler]);
   const handlers = useAppViewHandlers({ activeView, chat, folder, setActiveView, setExternalPrompt });
@@ -262,7 +268,7 @@ export function AppContent() {
           setTheme={setTheme}
           theme={theme}
         /></Suspense>}
-        {liveWorkspace.reference && <div className={liveRoomVisible ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'pointer-events-none fixed inset-0 -z-10 flex flex-col opacity-0'} data-testid="live-room-host" data-state={liveRoomVisible ? 'visible' : 'background'} aria-hidden={!liveRoomVisible || undefined} inert={!liveRoomVisible}><Suspense fallback={<div role="status">Cargando aula…</div>}><LearningWorkspace key={`${user?.id}:${liveWorkspace.reference.organization_slug}:${liveWorkspace.reference.session_id}`} reference={liveWorkspace.reference} onClose={closeLiveRoom} onBackToSessions={closeLiveRoom} onMinimize={minimizeLiveRoom} /></Suspense></div>}
+        {liveWorkspace.reference && <div className={liveRoomVisible ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'pointer-events-none fixed inset-0 -z-10 flex flex-col opacity-0'} data-testid="live-room-host" data-state={liveRoomVisible ? 'visible' : 'background'} aria-hidden={!liveRoomVisible || undefined} inert={!liveRoomVisible}><Suspense fallback={<div role="status">Cargando aula…</div>}><LearningWorkspace key={`${user?.id}:${liveWorkspace.reference.organization_slug}:${liveWorkspace.reference.session_id}`} reference={liveWorkspace.reference} onClose={closeLiveRoom} onBackToSessions={closeLiveRoom} onMinimize={minimizeLiveRoom} onOpenBrowser={openLiveBrowser} /></Suspense></div>}
         {!liveRoomVisible && !browserWorkspaceVisible && activeView === 'live-sessions' && <Suspense fallback={<div role="status">Cargando sesiones…</div>}><LearningSessions key={`${user?.id}:${orgId}`} organizationSlug={sofiaContext?.currentOrganization?.slug} organizationName={sofiaContext?.currentOrganization?.name} onOpenManagement={async (url) => {
           const response = await integratedBrowserService.createTab(url);
           if (!response.success) throw new Error('No se pudo abrir Learning.');

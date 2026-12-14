@@ -25,7 +25,7 @@ describe('chat académico en tiempo real',()=>{
     vi.useFakeTimers();runtime.snapshot.state.moderation.message_interval_seconds=3;runtime.snapshot.state.participation.student={last_message_at:runtime.snapshot.server_time};
     render(view());write('Borrador conservado');submit();expect(send).not.toHaveBeenCalled();expect(screen.getByRole('timer')).toHaveTextContent('3 s');
     act(()=>vi.advanceTimersByTime(3000));expect(screen.queryByRole('timer')).not.toBeInTheDocument();expect(screen.getByRole('textbox')).toHaveValue('Borrador conservado');
-    await act(async()=>submit());expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'post',content:'Borrador conservado'}));
+    await act(async()=>submit());expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'post',content:'Borrador conservado'}),expect.any(String));
   });
   it('el instructor configura segundos y puede escribir sin esperar',async()=>{
     runtime.snapshot.can_manage=true;runtime.snapshot.state.moderation.message_interval_seconds=30;runtime.snapshot.state.participation.student={last_message_at:runtime.snapshot.server_time};

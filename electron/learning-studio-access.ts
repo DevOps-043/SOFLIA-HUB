@@ -1,4 +1,4 @@
-import { STUDIO_RECORDING_NOTICE_HEADER, STUDIO_RECORDING_NOTICE_REQUIRED, STUDIO_TUTOR_HEADER, STUDIO_TUTOR_PENDING, STUDIO_TUTOR_POLICY_REQUIRED, STUDIO_TUTOR_ROOM_CHANGED, STUDIO_TUTOR_UNAVAILABLE, studioRequestSchema, studioResponseSchema } from '../src/shared/live-studio.contract';
+import { STUDIO_RECORDING_NOTICE_HEADER, STUDIO_RECORDING_NOTICE_REQUIRED, STUDIO_CLOCK_ALARM_HEADER, STUDIO_TUTOR_DISABLED, STUDIO_TUTOR_HEADER, STUDIO_TUTOR_PENDING, STUDIO_TUTOR_SETTINGS_HEADER, STUDIO_TUTOR_POLICY_REQUIRED, STUDIO_TUTOR_ROOM_CHANGED, STUDIO_TUTOR_UNAVAILABLE, studioRequestSchema, studioResponseSchema } from '../src/shared/live-studio.contract';
 import { learningSessionRejected, type HubStudioResult } from '../src/shared/learning-live-session';
 import { learningLiveEndpoint, readLearningResponse } from './learning-live-http';
 import { createLogger } from './utils/logger';
@@ -59,6 +59,7 @@ const knownStudioUnavailableErrors: Record<string, string> = {
 const knownErrors: Record<string, string> = {
   'La sesión ya tiene trabajo de participantes. Conserva el paquete vigente.': 'La sesión ya tiene trabajo de participantes. Conserva el paquete vigente.',
   [STUDIO_TUTOR_POLICY_REQUIRED]: STUDIO_TUTOR_POLICY_REQUIRED,
+  [STUDIO_TUTOR_DISABLED]: STUDIO_TUTOR_DISABLED,
   [STUDIO_TUTOR_ROOM_CHANGED]: STUDIO_TUTOR_ROOM_CHANGED,
   [STUDIO_TUTOR_UNAVAILABLE]: STUDIO_TUTOR_UNAVAILABLE,
   [STUDIO_TUTOR_PENDING]: STUDIO_TUTOR_PENDING,
@@ -100,6 +101,9 @@ export async function requestLearningStudio(input: unknown, deps: { baseUrl: str
       'X-Soflia-Studio-Lifecycle': '1',
       'X-Soflia-Studio-Rooms': '1',
       [STUDIO_TUTOR_HEADER]: '1',
+      // Recibe `moderation.soflia`; Learning lo retira para clientes que no negocian la cabecera.
+      [STUDIO_TUTOR_SETTINGS_HEADER]: '1',
+      [STUDIO_CLOCK_ALARM_HEADER]: '1',
       Authorization: `Bearer ${identity.accessToken}`,
       ...(recordingNotice === undefined ? {} : { [STUDIO_RECORDING_NOTICE_HEADER]: String(recordingNotice) }),
     };

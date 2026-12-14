@@ -5,10 +5,20 @@ El instructor SHALL poder crear, seleccionar y quitar escenas sin enviar comando
 scene/select_scene/remove_scene ni subir sus archivos a Learning. Las escenas
 SHALL pertenecer al estudio local; los materiales académicos importados pueden
 servir de contenido inicial sin convertir el banco de producción en estado remoto.
+Única excepción: al mostrar (en modo directo o en la salida) una escena académica
+importada que existe en `snapshot.state.scenes`, el estudio SHALL enviar
+`select_scene` con su ID para que el grupo vea la lámina vigente. Las escenas
+locales (pantallas ligadas, archivos y pantallas del curso creadas en el estudio)
+NO SHALL enviarse ni seleccionarse en Learning.
 
 #### Scenario: Learning no confirma una escena
 - **WHEN** el instructor guarda una escena con Learning no disponible para comandos
 - **THEN** la escena se crea localmente sin esperar confirmación remota
+
+#### Scenario: Cambio de lámina académica
+- **WHEN** el instructor selecciona en Escenas una lámina importada distinta de la activa
+- **THEN** se envía `select_scene` con ese ID y el escenario del grupo muestra esa lámina
+- **AND** seleccionar una escena local no envía ningún comando a Learning
 
 ### Requirement: RF-SCENE-002 Vínculo real a una fuente
 Una escena de pantalla SHALL requerir elegir una pantalla, ventana o pestaña real

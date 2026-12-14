@@ -7,7 +7,12 @@ import { useStudioProgram } from '../../components/learning-live/instructor/useS
 import type { StudioPreparedScene } from '../../components/learning-live/instructor/studio-types';
 import * as compositor from '../../services/studio-program-renderer';
 import { studioCapture } from '../../services/studio-capture';
+import { StudioRuntimeContext, type StudioRuntime } from '../../components/learning-live/instructor/StudioRuntimeContext';
+import { emptyStudioState } from '../../shared/live-studio-domain';
+import type { StudioCommand } from '../../shared/live-studio.contract';
 vi.mock('../../services/studio-output', () => ({ connectProgramOutput: vi.fn() }));
+const store = vi.hoisted(() => ({ saved: [] as unknown[] }));
+vi.mock('../../services/studio-scene-store', () => ({ loadSceneBank: vi.fn(async () => store.saved), saveSceneBank: vi.fn(async () => {}), sceneMetadata: (scene: unknown) => scene }));
 let notify: (event: StudioOutputEvent) => void;
 const stop = vi.fn(), closeOutput = vi.fn();
 beforeEach(() => {
@@ -57,6 +62,33 @@ describe('preparación y programa del instructor', () => {
     expect(within(stage).getByText('Volvemos al taller en breve')).toBeInTheDocument(); expect(stage).toHaveTextContent('07:00');
     expect(connectProgramOutput).not.toHaveBeenCalled();
   });
+  it('publica en Learning solo las láminas académicas, en directo y con la salida activa', async () => {
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    store.saved = [{ scene: { id: id(9), name: 'Pausa local', kind: 'holding', title: 'Receso', description: '', holding: { phase: 'break', seconds: 0 } } }];
+    const state = emptyStudioState();
+    state.scenes = [{ id: id(1), name: 'Lámina 1', kind: 'slide', title: 'Primera', description: '' }, { id: id(2), name: 'Lámina 2', kind: 'slide', title: 'Segunda', description: '' }];
+    state.active_scene_id = id(1);
+    // Learning confirma y el siguiente snapshot ya trae la lámina vigente.
+    const send = vi.fn(async (command: StudioCommand) => { if (command.type === 'select_scene') state.active_scene_id = command.scene_id; return true; });
+    const runtime = { snapshot: { rooms_version: 1, participation_version: 1, user_id: id(5), session_id: id(6), can_manage: true, title: 'Clase', server_time: new Date().toISOString(), state, asset_urls: {} }, busy: false, realtime: '', error: '', send, refresh: vi.fn(), upload: vi.fn() } as unknown as StudioRuntime;
+    render(<StudioRuntimeContext.Provider value={runtime}><InstructorStudio onBack={vi.fn()} onClose={vi.fn()} /></StudioRuntimeContext.Provider>);
+    const published = () => send.mock.calls.map(([command]) => command).filter((command) => command.type === 'select_scene');
+    const pick = async (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: `Mostrar escena ${name}` }));
+      await waitFor(() => expect(screen.getByRole('button', { name: `Mostrar escena ${name}` })).toHaveAttribute('aria-pressed', 'true'));
+    };
+    await screen.findByRole('button', { name: 'Mostrar escena Pausa local' });
+    await pick('Pausa local');
+    expect(published()).toEqual([]);
+    await pick('Lámina 2');
+    expect(published()).toEqual([{ type: 'select_scene', scene_id: id(2) }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Activar salida' }));
+    await screen.findByRole('button', { name: 'Cerrar salida' });
+    await pick('Pausa local');
+    await pick('Lámina 1');
+    expect(published()).toEqual([{ type: 'select_scene', scene_id: id(2) }, { type: 'select_scene', scene_id: id(1) }]);
+    store.saved = [];
+  });
 });
 
 describe('fallos y cancelación de escenas en salida', () => {
@@ -89,6 +121,18 @@ describe('fallos y cancelación de escenas en salida', () => {
     await act(async () => { loaded(late); await change; });
     expect(late.close).toHaveBeenCalledOnce(); expect(hook.result.current.programScene).toBeNull(); expect(hook.result.current.state).toBe('idle');
     expect(connectProgramOutput).toHaveBeenCalledOnce(); hook.unmount();
+  });
+  it('emite la imagen de una lámina y vuelve a su texto si la imagen no carga', async () => {
+    const text = vi.spyOn(compositor, 'createTextProgramSource');
+    const media = vi.spyOn(compositor, 'createMediaProgramSource').mockResolvedValueOnce({ draw: vi.fn(), close: vi.fn() }).mockRejectedValueOnce(new Error('No se pudo abrir el contenido.'));
+    const hook = await prepare();
+    text.mockClear();
+    const illustrated: StudioPreparedScene = { ...slide, id: 'lamina-imagen', assetUrl: 'blob:lamina' };
+    await act(async () => { expect(await hook.result.current.take(illustrated)).toBe(true); });
+    expect(media).toHaveBeenCalledOnce(); expect(media.mock.calls[0][0]).toBe(illustrated); expect(text).not.toHaveBeenCalled();
+    await act(async () => { expect(await hook.result.current.take({ ...illustrated, id: 'lamina-caducada' })).toBe(true); });
+    expect(text).toHaveBeenCalledOnce(); expect(hook.result.current.error).toBe('');
+    expect(hook.result.current.programScene?.id).toBe('lamina-caducada'); hook.unmount();
   });
   it('una escena de pantalla requiere el vínculo autorizado y libera su captura al cerrar', async () => {
     const activate = vi.spyOn(studioCapture, 'activate').mockResolvedValue();

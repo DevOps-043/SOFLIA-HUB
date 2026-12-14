@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const sdk = vi.hoisted(() => ({
   client: { init: vi.fn(), join: vi.fn(), leave: vi.fn(), on: vi.fn(), getMediaStream: vi.fn(), getAllUser: vi.fn(), getCurrentUserInfo: vi.fn(), getRecordingClient: vi.fn(), getLiveTranscriptionClient: vi.fn(), getSubsessionClient: vi.fn() },
   transcription: { startLiveTranscription: vi.fn(), getLiveTranscriptionStatus: vi.fn() },
-  stream: { startAudio: vi.fn(), stopAudio: vi.fn(), muteAudio: vi.fn(), unmuteAudio: vi.fn(), startVideo: vi.fn(), stopVideo: vi.fn(), startShareScreen: vi.fn(), stopShareScreen: vi.fn(), getActiveShareUserId: vi.fn(), attachShareView: vi.fn(), detachShareView: vi.fn(), isStartShareScreenWithVideoElement: vi.fn(),getMicList:vi.fn(),getSpeakerList:vi.fn(),getCameraList:vi.fn(),getActiveMicrophone:vi.fn(),getActiveSpeaker:vi.fn(),getActiveCamera:vi.fn(),switchMicrophone:vi.fn(),switchSpeaker:vi.fn(),switchCamera:vi.fn() },
+  stream: { startAudio: vi.fn(), stopAudio: vi.fn(), muteAudio: vi.fn(), unmuteAudio: vi.fn(), startVideo: vi.fn(), stopVideo: vi.fn(), startShareScreen: vi.fn(), stopShareScreen: vi.fn(), getActiveShareUserId: vi.fn(), attachShareView: vi.fn(), detachShareView: vi.fn(), attachVideo: vi.fn(), detachVideo: vi.fn(), isStartShareScreenWithVideoElement: vi.fn(),getMicList:vi.fn(),getSpeakerList:vi.fn(),getCameraList:vi.fn(),getActiveMicrophone:vi.fn(),getActiveSpeaker:vi.fn(),getActiveCamera:vi.fn(),switchMicrophone:vi.fn(),switchSpeaker:vi.fn(),switchCamera:vi.fn() },
   destroy: vi.fn(),
 }));
 vi.mock('../../../packages/zoom-runtime/video-client', () => ({ ZoomVideo: { createClient: () => sdk.client, destroyClient: sdk.destroy }, VideoQuality: { Video_360P: 2 } }));
@@ -84,6 +84,31 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     onConnection({ state: 'Connected' }); await flush();
     expect(sdk.stream.detachShareView).toHaveBeenCalledExactlyOnceWith(43);
     expect(document.querySelector<HTMLElement>('.video-share')!.hidden).toBe(true);
+  });
+  it('no cuenta la cámara propia del participante como cámara del escenario', async () => {
+    sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 7, muted: true, bVideoOn: true });
+    sdk.client.getAllUser.mockReturnValue([{ userId: 7, displayName: 'Ana', bVideoOn: true }]);
+    sdk.stream.attachVideo.mockImplementation(async () => document.createElement('video-player'));
+    sdk.stream.detachVideo.mockResolvedValue('');
+    const post = vi.spyOn(window, 'postMessage');
+    const visual = () => post.mock.calls.map(([message]) => message as { type?: string; detail?: unknown }).filter(message => message.type === 'visual').pop()?.detail;
+    launch('participant'); await flush(); await flush();
+    expect(sdk.stream.attachVideo).toHaveBeenCalledWith(7, 2);
+    expect(visual()).toEqual({ cameras: false, remoteShare: false, roomId: null });
+
+    sdk.client.getAllUser.mockReturnValue([{ userId: 7, displayName: 'Ana', bVideoOn: true }, { userId: 42, displayName: 'Instructora', isHost: true, bVideoOn: true }]);
+    const onVideo = sdk.client.on.mock.calls.find(([name]) => name === 'peer-video-state-change')![1];
+    onVideo(); await flush(); await flush();
+    expect(visual()).toEqual({ cameras: true, remoteShare: false, roomId: null });
+  });
+  it('el instructor sí cuenta su propia cámara en el escenario', async () => {
+    sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 7, muted: true, bVideoOn: true });
+    sdk.client.getAllUser.mockReturnValue([{ userId: 7, displayName: 'Ana', bVideoOn: true }]);
+    sdk.stream.attachVideo.mockImplementation(async () => document.createElement('video-player'));
+    const post = vi.spyOn(window, 'postMessage');
+    launch('instructor'); await flush(); await flush();
+    const visual = post.mock.calls.map(([message]) => message as { type?: string; detail?: unknown }).filter(message => message.type === 'visual').pop()?.detail;
+    expect(visual).toEqual({ cameras: true, remoteShare: false, roomId: null });
   });
   it('permite escuchar sin micrófono y recupera el altavoz si se deniega el micrófono', async () => {
     const post = vi.spyOn(window, 'postMessage');
@@ -181,12 +206,68 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     launch(); await flush();
     command('sync-rooms', [{ id: room, user_ids: [] }]); await flush();
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'rooms-status', detail: { status: 'error', missing: 0, detail: 'Crear salas: INVALID_PARAMETERS: exceed maximum size' } }), origin);
+    // La visita no prepara salas por su cuenta: con las salas cerradas responde de inmediato.
     command('visit-room', { room_id: room, request_id: request }); await flush();
-    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'room-error', detail: { request_id: request, detail: expect.stringContaining('Crear salas') } }), origin);
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'room-error', detail: { request_id: request, detail: 'Las salas de audio y video aún no están abiertas.' } }), origin);
     expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'action-error' }), origin);
     // La cola sigue libre para otras acciones de medios.
     command('toggle-camera'); await flush();
     expect(sdk.stream.startVideo).toHaveBeenCalledOnce();
+  });
+  it('informa un plan de salas inválido como estado con motivo, no como error genérico', async () => {
+    sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 1, muted: true, bVideoOn: false, isHost: true });
+    const post = vi.spyOn(window, 'postMessage');
+    launch(); await flush();
+    const person = '00000000-0000-4000-8000-000000000303';
+    command('sync-rooms', [{ id: '00000000-0000-4000-8000-000000000301', user_ids: [person] }, { id: '00000000-0000-4000-8000-000000000302', user_ids: [person] }]); await flush();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'rooms-status', detail: { status: 'error', missing: 0, detail: 'El plan de salas recibido no es válido.' } }), origin);
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'action-error' }), origin);
+  });
+  it('las salas no esperan a una acción de medios sin respuesta', async () => {
+    const room = '00000000-0000-4000-8000-000000000301', request = '00000000-0000-4000-8000-000000000302';
+    sdk.client.getSubsessionClient.mockReturnValue({ getCurrentSubsession: () => ({ subsessionId: '', subsessionName: '', userStatus: 'main session' }), getSubsessionStatus: () => 1, getSubsessionList: () => [] });
+    sdk.stream.startAudio.mockReturnValue(new Promise(() => {}));
+    const post = vi.spyOn(window, 'postMessage');
+    launch(); await flush();
+    command('toggle-mic'); await flush();
+    command('visit-room', { room_id: room, request_id: request }); await flush();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'room-error', detail: expect.objectContaining({ request_id: request }) }), origin);
+  });
+  it('mientras se cierran salas anteriores informa el motivo y vuelve a sincronizar de forma acotada', async () => {
+    sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 1, muted: true, bVideoOn: false, isHost: true });
+    sdk.client.getSubsessionClient.mockReturnValue({
+      getCurrentSubsession: () => ({ subsessionId: '', subsessionName: '', userStatus: 'main session' }),
+      isSubsessionEnabled: () => true, getSubsessionList: () => [], getSubsessionStatus: () => 3, getUnassignedUserList: () => [],
+    });
+    const post = vi.spyOn(window, 'postMessage');
+    const statuses = () => post.mock.calls.filter(([message]) => message.type === 'rooms-status');
+    launch(); await flush();
+    command('sync-rooms', [{ id: '00000000-0000-4000-8000-000000000301', user_ids: [] }]); await flush();
+    expect(statuses()[0][0].detail).toEqual({ status: 'waiting', missing: 0, detail: 'Se están cerrando las salas anteriores.' });
+    for (let attempt = 0; attempt < 15; attempt++) { await vi.advanceTimersByTimeAsync(1500); await flush(); }
+    // Un intento inicial más diez reintentos: luego solo los eventos del SDK vuelven a sincronizar.
+    expect(statuses()).toHaveLength(11);
+  });
+  it('entra solo a la sala elegida cuando el SDK abre las salas o invita a unirse', async () => {
+    const room = '00000000-0000-4000-8000-000000000301', request = '00000000-0000-4000-8000-000000000302';
+    const state = { status: 1, current: { subsessionId: '', subsessionName: '', userStatus: 'main session' } };
+    const joinSubsession = vi.fn(async () => { state.current = { subsessionId: 'video-1', subsessionName: `soflia-room-${room}`, userStatus: 'in room' }; return ''; });
+    sdk.client.getSubsessionClient.mockReturnValue({
+      getCurrentSubsession: () => state.current, getSubsessionStatus: () => state.status,
+      getSubsessionList: () => state.status === 2 ? [{ subsessionId: 'video-1', subsessionName: `soflia-room-${room}`, userList: [] }] : [],
+      joinSubsession,
+    });
+    const post = vi.spyOn(window, 'postMessage');
+    const fire = (name: string) => { for (const [event, listener] of sdk.client.on.mock.calls) if (event === name) (listener as () => void)(); };
+    launch('participant'); await flush();
+    command('visit-room', { room_id: room, request_id: request }); await flush();
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'room-error', detail: { request_id: request, detail: 'Las salas de audio y video aún no están abiertas.' } }), origin);
+    expect(joinSubsession).not.toHaveBeenCalled();
+    state.status = 2; fire('subsession-invite-to-join'); await flush();
+    expect(joinSubsession).toHaveBeenCalledExactlyOnceWith('video-1');
+    // Ya dentro, otro evento no repite la entrada.
+    fire('subsession-state-change'); await flush();
+    expect(joinSubsession).toHaveBeenCalledOnce();
   });
   it('retira la vista activa cuando el proveedor rechaza la transmisión', async () => {
     const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });

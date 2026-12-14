@@ -6,13 +6,18 @@ type RoomUser={userId:number;userKey?:string;isInSubsession?:boolean};
 type Room={subsessionId:string;subsessionName:string;userList:RoomUser[]};
 
 /** Estados de SubsessionStatus del SDK (enum de @zoom/videosdk). */
-const NOT_STARTED=1,IN_PROGRESS=2,CLOSING=3;
+const IN_PROGRESS=2,CLOSING=3;
+/** Motivos de espera visibles para el instructor; sin datos personales. */
+export const ROOMS_CLOSING='Se están cerrando las salas anteriores.';
+export const ROOMS_RESTARTING='Se reinician las salas para el nuevo reparto.';
 /** Ninguna llamada del SDK puede bloquear la cola de acciones del iframe. */
 export const ROOM_SDK_TIMEOUT_MS=12000;
 /** Límite del SDK para salas creadas en una misma llamada (sin plan de salas grandes). */
 export const MAX_ROOMS=50;
 
 const roomName=(id:string)=>`soflia-room-${id}`;
+/** `SubsessionUserStatus.InSubsession` del SDK, sin importar su enum en tiempo de ejecución. */
+const inRoom=(state?:{userStatus?:unknown})=>state?.userStatus==='in room';
 
 /** Error con un motivo corto y seguro para mostrar y diagnosticar (sin datos personales). */
 export class RoomSyncError extends Error{
@@ -71,11 +76,12 @@ export function academicRooms(client:Client){
     const planned=()=>listed.filter(room=>names.includes(room.subsessionName));
     const absent=()=>names.filter(name=>!listed.some(room=>room.subsessionName===name));
     const status=api.getSubsessionStatus();
-    if(status===CLOSING)return {status:'waiting',missing:0};
+    // El paso de «cerrando» a «cerrada» lo ejecuta el cliente anfitrión; el bridge vuelve a sincronizar.
+    if(status===CLOSING)return {status:'waiting',missing:0,detail:ROOMS_CLOSING};
     if(status===IN_PROGRESS&&(!plan.length||absent().length)){
       // No se pueden añadir salas abiertas: se cierran y `subsession-state-change` vuelve a sincronizar.
       await sdk('Cerrar salas',()=>api.closeAllSubsessions());
-      return {status:'waiting',missing:0};
+      return {status:'waiting',missing:0,detail:ROOMS_RESTARTING};
     }
     if(!plan.length)return {status:'ready',missing:0};
     if(status!==IN_PROGRESS&&absent().length){
@@ -126,16 +132,22 @@ export function academicRooms(client:Client){
   return {
     setPlan(input:unknown){plan=studioRoomPlanSchema.parse(input,{jitless:true});},
     sync,
+    /**
+     * Cambia solo el audio y video. Falla de inmediato si las salas no están abiertas:
+     * la sala académica no espera al proveedor y la preparación llega por `sync-rooms`.
+     */
     async visit(id:string|null){
       const api=client.getSubsessionClient();
-      if(!id){await sdk('Volver al grupo',()=>api.leaveSubsession());return;}
-      // Si el anfitrión llega antes de que las salas se abrieran, las prepara en ese momento.
-      if(isHost()&&api.getSubsessionStatus()!==IN_PROGRESS&&plan.some(room=>room.id===id)){
-        await sync();
-        if(api.getSubsessionStatus()===NOT_STARTED)throw new RoomSyncError('Las salas todavía se están abriendo. Reintenta en unos segundos.');
+      const active=api.getCurrentSubsession();
+      if(!id){
+        // Desde el grupo principal no hay subsesión que dejar; el SDK rechazaría `leaveSubsession`.
+        if(!inRoom(active))return;
+        await sdk('Volver al grupo',()=>api.leaveSubsession());return;
       }
+      if(api.getSubsessionStatus()!==IN_PROGRESS)throw new RoomSyncError('Las salas de audio y video aún no están abiertas.');
       const room=current().find(item=>item.subsessionName===roomName(id));
       if(!room)throw new RoomSyncError('Tu sala audiovisual todavía no está preparada.');
+      if(inRoom(active)&&active?.subsessionId===room.subsessionId)return;
       await sdk('Entrar a la sala',()=>api.joinSubsession(room.subsessionId));
     },
   };

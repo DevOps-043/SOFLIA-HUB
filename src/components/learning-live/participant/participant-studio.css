@@ -34,9 +34,18 @@
 .participant-caption { position: absolute; bottom: 48px; left: 10%; right: 10%; display: flex; flex-direction: column; gap: 3px; border-radius: 8px; padding: 10px 14px; font-size: 15px; color: var(--color-on-accent-val); background: var(--color-primary-val); animation: participant-caption-expiry 8s forwards; pointer-events: none; }
 .participant-caption strong { font-size: 10px; opacity: .8; }
 @keyframes participant-caption-expiry { 0%,95% { visibility: visible; } 100% { visibility: hidden; } }
-.participant-learning-caption { flex: 0 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: var(--studio-muted); }
-.participant-clock { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.participant-clock svg { width: 12px; height: 12px; }
+.participant-learning-caption { flex: 0 0 auto; min-height: 18px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: var(--studio-muted); }
+/* El reloj es visible a distancia: etiqueta, cifras grandes y estados de urgencia/fin. */
+.participant-clock { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 10px; border: 1px solid color-mix(in srgb, var(--studio-accent) 35%, var(--studio-border)); border-radius: 999px; background: color-mix(in srgb, var(--studio-accent) 10%, var(--studio-surface)); color: var(--color-text-main); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.participant-clock-label { font-size: 11px; font-weight: 600; color: var(--studio-muted); }
+.participant-clock output { font-size: 20px; font-weight: 700; line-height: 1; letter-spacing: -.02em; color: var(--studio-accent); }
+.participant-clock.is-urgent { border-color: color-mix(in srgb, #f59e0b 55%, var(--studio-border)); background: color-mix(in srgb, #f59e0b 12%, var(--studio-surface)); }
+.participant-clock.is-urgent output, .participant-clock.is-urgent svg { color: #d97706; }
+.participant-clock.is-finished { border-color: color-mix(in srgb, #ef4444 60%, var(--studio-border)); background: color-mix(in srgb, #ef4444 14%, var(--studio-surface)); animation: participant-clock-pulse 1s ease-in-out 4; }
+.participant-clock.is-finished output, .participant-clock.is-finished svg, .participant-clock.is-finished .participant-clock-label { color: #dc2626; }
+@keyframes participant-clock-pulse { 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .participant-clock.is-finished { animation: none; } }
+.participant-clock svg { width: 16px; height: 16px; color: var(--studio-accent); }
 .participant-learning-dock { flex: 0 0 clamp(120px,23vh,166px); display: flex; flex-direction: column; }
 .participant-learning-dock.is-expanded { flex-basis: clamp(210px,40vh,350px); }
 .participant-open-activity { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 14px 12px; }

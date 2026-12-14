@@ -5,6 +5,7 @@ import { StudioSceneCanvas } from '../instructor/StudioSceneCanvas';
 import { useStudioRuntime } from '../instructor/StudioRuntimeContext';
 import { useStudioMediaRuntime } from '../instructor/StudioMediaContext';
 import { RoomGalleryFallback } from '../rooms/RoomGalleryFallback';
+import './participant-stage-pip.css';
 
 export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?: boolean } = {}) {
   const {snapshot}=useStudioRuntime()!;
@@ -21,8 +22,11 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
   const stageVisible = roomId ? roomReady : !media.callVisual?.roomId;
   const showCall = !!media.zoomStage && stageVisible;
   const visual = media.callVisual;
-  const showFallback = !showCall || !media.zoomConnected || (!peopleView && !!visual && !visual.cameras && !visual.remoteShare);
+  // Prioridad del escenario: pantalla compartida > lámina de la sesión > cámaras. Una cámara nunca tapa la lámina.
+  const showFallback = !showCall || !media.zoomConnected || (!peopleView && !!visual && !visual.remoteShare && (!!scene || !visual.cameras));
   const showScene = !roomId && showFallback && !!scene;
+  // Con la lámina en pantalla, las cámaras de la llamada se muestran en una ventana pequeña.
+  const cameraPip = showScene && showCall && media.zoomConnected && !peopleView && !!visual?.cameras;
   const sharing = media.zoomConnected && showCall && visual?.remoteShare && !peopleView;
   const stats = media.shareStats;
   const receivedStats = stats && !stats.encoding && stats.width ? `${stats.width}×${stats.height} · ${Math.round(stats.fps)} fps` : '';
@@ -45,9 +49,9 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
     if(!media.callControls?.captions){setNotice('Los subtítulos no están habilitados en esta llamada. Solicita al instructor que los active desde sus controles.');return;}
     media.setCaptions?.(!media.callControls.captionsEnabled);setNotice('');
   }
-  return <section ref={root} className={roomId ? 'participant-stage room-gallery-stage' : 'participant-stage'} aria-label={roomId ? 'Galería de la sala' : 'Escenario de la clase'} hidden={hidden}>
+  return <section ref={root} className={roomId ? 'participant-stage room-gallery-stage' : 'participant-stage'} aria-label={roomId ? 'Galería de la sala' : 'Escenario de la clase'} hidden={hidden} data-tutor-stage="">
     <div className="participant-stage-content">
-      <div className="participant-embedded-call" hidden={!showCall}>{media.zoomStage}</div>
+      <div className="participant-embedded-call" data-pip={cameraPip || undefined} hidden={!showCall}>{media.zoomStage}</div>
       {roomId && !roomReady && <RoomGalleryFallback roomId={roomId} />}
       {!roomId && showFallback && <div className="participant-stage-fallback">
         {scene ? <StudioSceneCanvas key={scene.id} scene={{ ...scene, assetUrl: scene.asset_path ? snapshot.asset_urls[scene.asset_path] : undefined }} /> :

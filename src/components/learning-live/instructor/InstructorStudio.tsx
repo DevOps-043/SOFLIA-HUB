@@ -62,7 +62,8 @@ export function InstructorStudio({ title = 'Estudio de la sesión', instructorNa
   const hands = media?.calls?.hands ?? [];
   const mic = media ? media.zoomConnected ? media.zoomMic : !!media.mic : localMic;
   const camera = media ? media.zoomConnected ? media.zoomCamera : !!media.camera : localCamera;
-  const screen = media ? !!media.screen || media.zoomSharing : localScreen;
+  // Con la llamada conectada, «Compartiendo» solo refleja lo que el grupo recibe, no una vista local.
+  const screen = media ? media.zoomConnected ? media.zoomSharing : !!media.screen : localScreen;
   const { sceneError, scenePending, selectScene, addScene, relinkScene, removeScene, shareScene } = useStudioSceneSharing(scenes, media, () => setScreen(!localScreen));
   const [programNotice, setProgramNotice] = useState('');
   function removePreparedScene(id: string) {
@@ -70,17 +71,24 @@ export function InstructorStudio({ title = 'Estudio de la sesión', instructorNa
     if (programEnabled) scenes.removeScene(id); else removeScene(id);
   }
   function stopProgram() { if (media?.zoomSharing) media.stopZoomShare(); program.stop(); }
+  /** Solo las láminas académicas importadas se publican; las escenas locales no salen del estudio. */
+  function publishScene(id: string) {
+    const state = runtime?.snapshot.state;
+    if (!runtime || !state?.scenes.some((scene) => scene.id === id) || state.active_scene_id === id) return;
+    void runtime.send({ type: 'select_scene', scene_id: id });
+  }
   async function showScene(id: string) {
     if (program.pending || scenePending) return;
     const scene = scenes.scenes.find((item) => item.id === id);
     if (!scene) return;
-    if (!programEnabled) { await selectScene(id); return; }
-    if (await program.take(scene)) { scenes.selectScene(id); setProgramNotice(''); }
+    if (!programEnabled) { if (await selectScene(id)) publishScene(id); return; }
+    if (await program.take(scene)) { scenes.selectScene(id); publishScene(id); setProgramNotice(''); }
   }
   function startProgram() {
-    if (!scenes.activeScene || media?.zoomSharing || program.pending || scenePending) return;
+    const scene = scenes.activeScene;
+    if (!scene || media?.zoomSharing || program.pending || scenePending) return;
     media?.stopScreen();
-    void program.take(scenes.activeScene, true);
+    void program.take(scene, true).then((ok) => { if (ok) publishScene(scene.id); });
   }
   function sharePreparedScene() {
     if (!programEnabled) { void shareScene(); return; }

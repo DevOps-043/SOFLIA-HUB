@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {academicRooms} from '../../../packages/zoom-runtime/academic-rooms';
+import {academicRooms,ROOMS_CLOSING,ROOMS_RESTARTING} from '../../../packages/zoom-runtime/academic-rooms';
 import {peopleInVideoRoom,roomVideoContext,roomVideoPage} from '../../../packages/zoom-runtime/room-video-context';
 import {start} from '../../../packages/zoom-runtime/video-runtime';
 import {ZoomVideo} from '../../../packages/zoom-runtime/video-client';
@@ -11,16 +11,20 @@ const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 function fixture(host=true){
   let rooms:Array<{subsessionId:string;subsessionName:string;userList:Array<{userId:number;userKey:string;isInSubsession:boolean}>}>=[];
   let status=1;
-  const api={isSubsessionEnabled:()=>true,getSubsessionList:()=>rooms,getSubsessionStatus:()=>status,getCurrentSubsession:()=>({subsessionId:''}),
+  let current={subsessionId:'',userStatus:'main session'};
+  const api={isSubsessionEnabled:()=>true,getSubsessionList:()=>rooms,getSubsessionStatus:()=>status,getCurrentSubsession:()=>current,
     getUnassignedUserList:()=>[{userId:7,userKey:id(2),displayName:'Nombre repetido'}],
     // Como el SDK real (`rooms.push`): las salas nuevas se suman a las existentes y no se borran.
     createSubsessions:vi.fn(async(names:string[])=>{const added=names.map((name,index)=>({subsessionId:String(rooms.length+index),subsessionName:name,userList:[]}));rooms=[...rooms,...added];return added;}),
     assignUserToSubsession:vi.fn(async()=>''),moveUserToSubsession:vi.fn(async()=>''),moveBackToMainSession:vi.fn(async()=>''),
-    openSubsessions:vi.fn(async()=>{status=2;return '';}),closeAllSubsessions:vi.fn(async()=>{status=4;return '';}),joinSubsession:vi.fn(async()=>''),leaveSubsession:vi.fn(async()=>''),
+    // Como el SDK real: cerrar resuelve en «cerrando» (3); «cerrada» (4) llega después por el cliente anfitrión.
+    openSubsessions:vi.fn(async()=>{status=2;return '';}),closeAllSubsessions:vi.fn(async()=>{status=3;return '';}),
+    joinSubsession:vi.fn(async(subsessionId:string)=>{current={subsessionId,userStatus:'in room'};return '';}),
+    leaveSubsession:vi.fn(async()=>{current={subsessionId:'',userStatus:'main session'};return '';}),
   };
   const client={getSubsessionClient:()=>api,getCurrentUserInfo:()=>({isHost:host}),getAllUser:()=>[{userId:8,userKey:id(3),displayName:'Nombre repetido'}]};
   const controller=academicRooms(client as never);
-  return {controller,api,client};
+  return {controller,api,client,finishClosing:()=>{status=4;}};
 }
 describe('salas académicas y audiovisuales',()=>{
   it('actualiza la galería al apagar la cámara y retira el video durante un cambio de sala',async()=>{
@@ -92,7 +96,18 @@ describe('salas académicas y audiovisuales',()=>{
     expect(api.assignUserToSubsession).not.toHaveBeenCalledWith(8,'0');
     await controller.sync();expect(api.createSubsessions).toHaveBeenCalledOnce();expect(api.openSubsessions).toHaveBeenCalledOnce();
     await controller.visit(id(1));expect(api.joinSubsession).toHaveBeenCalledWith('0');
+    // Ya dentro de la sala, repetir la visita no vuelve a pedir la entrada.
+    await controller.visit(id(1));expect(api.joinSubsession).toHaveBeenCalledOnce();
     await controller.visit(null);expect(api.leaveSubsession).toHaveBeenCalledOnce();
+    // Desde el grupo principal, volver no llama al SDK (lo rechazaría).
+    await controller.visit(null);expect(api.leaveSubsession).toHaveBeenCalledOnce();
+  });
+  it('una visita no prepara salas: falla de inmediato si no están abiertas',async()=>{
+    const {controller,api}=fixture();
+    controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
+    await expect(controller.visit(id(1))).rejects.toThrow('Las salas de audio y video aún no están abiertas.');
+    expect(api.createSubsessions).not.toHaveBeenCalled();
+    expect(api.joinSubsession).not.toHaveBeenCalled();
   });
   it('deniega administración al participante e identidades duplicadas en el plan',async()=>{
     const {controller,api}=fixture(false);
@@ -109,11 +124,15 @@ describe('salas académicas y audiovisuales',()=>{
     expect(api.assignUserToSubsession).not.toHaveBeenCalled();
   });
   it('un nuevo reparto ignora salas cerradas anteriores y no entra en un ciclo de cierre',async()=>{
-    const {controller,api}=fixture();
+    const {controller,api,finishClosing}=fixture();
     controller.setPlan([{id:id(1),user_ids:[id(2)]}]);await controller.sync();
     controller.setPlan([]);await controller.sync();
     expect(api.closeAllSubsessions).toHaveBeenCalledOnce();
     controller.setPlan([{id:id(3),user_ids:[id(2)]}]);
+    // Mientras el SDK cierra, el motivo es visible y no se crean salas.
+    expect(await controller.sync()).toEqual({status:'waiting',missing:0,detail:ROOMS_CLOSING});
+    expect(api.createSubsessions).toHaveBeenCalledOnce();
+    finishClosing();
     expect(await controller.sync()).toEqual({status:'ready',missing:0});
     // Solo se crea y abre la sala nueva; la anterior sigue listada por el SDK pero no cuenta.
     expect(api.createSubsessions).toHaveBeenLastCalledWith([`soflia-room-${id(3)}`],2);
@@ -133,12 +152,16 @@ describe('salas académicas y audiovisuales',()=>{
     expect(api.createSubsessions).not.toHaveBeenCalled();
   });
   it('cierra y vuelve a preparar solo las salas administradas por Soflia',async()=>{
-    const {controller,api}=fixture();
+    const {controller,api,finishClosing}=fixture();
     controller.setPlan([{id:id(1),user_ids:[id(2)]}]);await controller.sync();
     controller.setPlan([{id:id(3),user_ids:[id(2)]}]);
-    expect(await controller.sync()).toEqual({status:'waiting',missing:0});
+    expect(await controller.sync()).toEqual({status:'waiting',missing:0,detail:ROOMS_RESTARTING});
     expect(api.closeAllSubsessions).toHaveBeenCalledOnce();
+    expect(await controller.sync()).toEqual({status:'waiting',missing:0,detail:ROOMS_CLOSING});
+    expect(api.createSubsessions).toHaveBeenCalledOnce();
+    finishClosing();
     await controller.sync();expect(api.createSubsessions).toHaveBeenCalledTimes(2);
+    expect(api.closeAllSubsessions).toHaveBeenCalledOnce();
   });
   it('retira de una sala audiovisual a quien ya no figura en el plan académico autorizado',async()=>{
     const {controller,api}=fixture();

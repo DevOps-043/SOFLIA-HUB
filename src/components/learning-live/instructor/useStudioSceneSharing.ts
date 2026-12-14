@@ -9,22 +9,24 @@ export function useStudioSceneSharing(scenes: ReturnType<typeof useStudioScenes>
   const sceneBusy = useRef(false);
   const alive = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  async function selectScene(id: string) {
-    if (sceneBusy.current) return;
+  /** Devuelve `true` cuando la escena queda seleccionada (también si ya lo estaba). */
+  async function selectScene(id: string): Promise<boolean> {
+    if (sceneBusy.current) return false;
     const scene = scenes.scenes.find((item) => item.id === id);
-    if (!scene) return;
-    if (scene.id === scenes.activeScene?.id) return;
-    if (!media) { scenes.selectScene(id); return; }
+    if (!scene) return false;
+    if (scene.id === scenes.activeScene?.id) return true;
+    if (!media) { scenes.selectScene(id); return true; }
     sceneBusy.current = true; setScenePending(true); setSceneError('');
     try {
       if (scene.capture) {
-        if (media.screen) { if (!await media.shareBinding(scene.capture.id)) return; }
+        if (media.screen) { if (!await media.shareBinding(scene.capture.id)) return false; }
         else await studioCapture.activate(scene.capture.id);
       } else { await studioCapture.activate(null); media.stopScreen(); }
-      if (!alive.current) return;
+      if (!alive.current) return false;
       if (media.zoomSharing) media.stopZoomShare();
       scenes.selectScene(id);
-    } catch { if (alive.current) setSceneError('La fuente ligada ya no está disponible. Usa Cambiar fuente para vincular otra.'); }
+      return true;
+    } catch { if (alive.current) setSceneError('La fuente ligada ya no está disponible. Usa Cambiar fuente para vincular otra.'); return false; }
     finally { sceneBusy.current = false; if (alive.current) setScenePending(false); }
   }
   function addScene(draft: StudioSceneDraft) {

@@ -93,6 +93,40 @@ describe('aula del participante',()=>{
     expect(within(stage).getByText('Prepara tu actividad')).toBeVisible();
     expect(within(stage).getByTestId('receptor-aula')).toBe(receiver);
   });
+  it('conserva la lámina vigente sobre las cámaras y cede el escenario a la pantalla compartida', () => {
+    snapshot.state.scenes = [
+      { id: 'slide-1', name: 'Lámina 1', kind: 'slide', title: 'Primera lámina', description: '' },
+      { id: 'slide-2', name: 'Lámina 2', kind: 'slide', title: 'Segunda lámina', description: '' },
+    ];
+    snapshot.state.active_scene_id = 'slide-2';
+    media = { ...media, zoomConnected: true, zoomStage: <div data-testid="receptor-aula" />, callVisual: { cameras: true, remoteShare: false, roomId: null } };
+    const panel = () => <StudioRuntimeContext.Provider value={{ snapshot, send, busy: false } as unknown as StudioRuntime}>
+      <StudioMediaContext.Provider value={media}><ParticipantStudio onBack={vi.fn()} onClose={vi.fn()} /></StudioMediaContext.Provider>
+    </StudioRuntimeContext.Provider>;
+    const { rerender } = render(panel());
+    const stage = screen.getByRole('region', { name: 'Escenario de la clase' });
+    expect(stage).toHaveAttribute('data-tutor-stage');
+    const call = within(stage).getByTestId('receptor-aula').parentElement!;
+    // Con cámaras encendidas la lámina sigue en el escenario y las cámaras quedan en una ventana pequeña.
+    expect(within(stage).getByText('Segunda lámina')).toBeVisible();
+    expect(within(stage).getByText('Material de la sesión')).toBeVisible();
+    expect(within(stage).queryByText('Primera lámina')).not.toBeInTheDocument();
+    expect(call).toHaveAttribute('data-pip');
+    expect(call).not.toHaveAttribute('hidden');
+
+    media = { ...media, callVisual: { cameras: true, remoteShare: true, roomId: null } };
+    rerender(panel());
+    expect(within(stage).getByText('Pantalla compartida')).toBeVisible();
+    expect(within(stage).queryByText('Segunda lámina')).not.toBeInTheDocument();
+    expect(call).not.toHaveAttribute('data-pip');
+
+    snapshot.state.active_scene_id = null;
+    media = { ...media, callVisual: { cameras: true, remoteShare: false, roomId: null } };
+    rerender(panel());
+    expect(within(stage).queryByText('Material de la sesión')).not.toBeInTheDocument();
+    expect(within(stage).queryByText('Esperando al instructor')).not.toBeInTheDocument();
+    expect(call).not.toHaveAttribute('data-pip');
+  });
   it('ofrece escuchar desde el escenario sin activar el micrófono', () => {
     media.zoomConnected = true;
     media.zoomStage = <div>Transmisión de prueba</div>;
@@ -238,5 +272,47 @@ describe('calidad de la pantalla compartida',()=>{
   it('muestra la resolución y cadencia recibidas junto a la pantalla compartida',()=>{
     media.zoomConnected=true;media.zoomStage=<div/>;media.callVisual={cameras:false,remoteShare:true,roomId:null};media.shareStats={encoding:false,width:1920,height:1080,fps:24.6,isolated:true};
     open();expect(screen.getByText('Pantalla compartida · 1920×1080 · 25 fps')).toBeInTheDocument();
+  });
+  it('conserva el turno rechazado por política y ofrece aceptar la política sin borrar la pregunta',async()=>{
+    const { TutorPolicyError }=await vi.importActual<typeof import('../../services/participant-tutor')>('../../services/participant-tutor');
+    vi.mocked(askParticipantTutor).mockRejectedValueOnce(new TutorPolicyError('Para usar a Soflia acepta la política de IA vigente (versión 2).','consent_required',{version:2,ai_enabled:true,telemetry_enabled:false,retention_days:30}));
+    open();fireEvent.click(screen.getByRole('tab',{name:'Soflia'}));
+    fireEvent.change(screen.getByRole('textbox',{name:'Tu pregunta a Soflia'}),{target:{value:'hola'}});fireEvent.click(screen.getByRole('button',{name:'Enviar pregunta a Soflia'}));
+    const log=screen.getByRole('log',{name:'Conversación individual con Soflia'});
+    await waitFor(()=>expect(within(log).getByRole('alert')).toHaveTextContent('acepta la política de IA vigente'));
+    expect(within(log).getByText('hola')).toBeInTheDocument();expect(screen.getByRole('textbox',{name:'Tu pregunta a Soflia'})).toHaveValue('');
+    expect(screen.queryByRole('heading',{name:'¿En qué te ayudo con la clase?'})).not.toBeInTheDocument();
+    expect(within(log).getByRole('button',{name:'Aceptar política de IA y continuar'})).toBeInTheDocument();
+    fireEvent.click(within(log).getByRole('button',{name:'Editar pregunta'}));expect(screen.getByRole('textbox',{name:'Tu pregunta a Soflia'})).toHaveValue('hola');
+  });
+  it('ofrece copiar y guardar en notas cada respuesta de Soflia',async()=>{
+    open();fireEvent.click(screen.getByRole('tab',{name:'Soflia'}));
+    fireEvent.change(screen.getByRole('textbox',{name:'Tu pregunta a Soflia'}),{target:{value:'Ayúdame'}});fireEvent.click(screen.getByRole('button',{name:'Enviar pregunta a Soflia'}));
+    const answer=await screen.findByRole('article',{name:'Respuesta de Soflia'});
+    expect(within(answer).getByRole('button',{name:'Copiar'})).toBeInTheDocument();
+    fireEvent.click(within(answer).getByRole('button',{name:'Guardar en notas'}));
+    expect(within(answer).getByRole('textbox',{name:'Título'})).toHaveValue('Ayúdame');
+  });
+  it('abre actividades en una ventana amplia conservando el borrador de la práctica',()=>{
+    open();fireEvent.click(screen.getByRole('button',{name:'Abrir actividad'}));
+    fireEvent.change(screen.getByRole('textbox',{name:'Tu entrega'}),{target:{value:'Borrador amplio'}});
+    fireEvent.click(screen.getByRole('button',{name:/Abrir en ventana/}));
+    const dialog=screen.getByRole('dialog',{name:'Actividades y materiales'});
+    expect(within(dialog).getByRole('textbox',{name:'Tu entrega'})).toHaveValue('Borrador amplio');
+    expect(screen.getByRole('button',{name:'Volver al panel'})).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button',{name:'Cerrar ventana de actividades'}));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(screen.getByRole('textbox',{name:'Tu entrega'})).toHaveValue('Borrador amplio');
+  });
+  it('muestra el temporizador destacado y suena al terminar solo si el instructor lo habilitó',()=>{
+    const start=vi.fn(),close=vi.fn().mockResolvedValue(undefined);
+    class FakeAudio { currentTime=0;destination={};createOscillator(){return {type:'',frequency:{setValueAtTime:vi.fn()},connect:(node:unknown)=>node,start,stop:vi.fn()};}createGain(){return {gain:{setValueAtTime:vi.fn(),exponentialRampToValueAtTime:vi.fn()},connect:(node:unknown)=>node};}close=close; }
+    vi.stubGlobal('AudioContext',FakeAudio);
+    try{
+      const now=new Date();snapshot.server_time=now.toISOString();
+      snapshot.state.clock={mode:'timer',seconds:0,running:true,alarm:false,updated_at:now.toISOString()};
+      const first=open();expect(screen.getByRole('timer',{name:'Tiempo terminado'})).toHaveTextContent('¡Tiempo terminado!');expect(start).not.toHaveBeenCalled();first.unmount();
+      snapshot.state.clock={mode:'timer',seconds:0,running:true,alarm:true,updated_at:new Date(now.getTime()+1).toISOString()};
+      open();expect(start).toHaveBeenCalled();
+    }finally{vi.unstubAllGlobals();}
   });
 });

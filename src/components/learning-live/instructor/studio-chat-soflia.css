@@ -1,0 +1,7 @@
+/* Respuestas públicas de SofLIA anidadas bajo la mención que las originó. */
+.studio-soflia-reply { display: flex; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--studio-accent) 28%, var(--studio-border)); border-radius: 10px; background: color-mix(in srgb, var(--studio-accent) 6%, var(--studio-surface)); }
+.studio-soflia-reply img { flex: none; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.studio-soflia-reply > div { flex: 1; min-width: 0; }
+.studio-soflia-reply strong { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; }
+.studio-message .studio-soflia-reply p { margin-top: 3px; font-size: 12px; white-space: pre-wrap; }
+.studio-soflia-reply.is-pending { align-items: center; font-size: 11px; color: var(--studio-muted); }

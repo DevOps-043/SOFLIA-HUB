@@ -1,4 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import { getSofiaClient } from './iris/clients';
 import { getSofiaSessionUserId } from './main/sofia-session';
 import { readLearningBaseUrl } from './learning-sso';
@@ -11,6 +11,9 @@ import { liveCatalogRequestSchema } from '../src/shared/learning-live-catalog';
 import { requestLearningStudio } from './learning-studio-access';
 import { studioReferenceSchema, studioRequestSchema } from '../src/shared/live-studio.contract';
 import { subscribeStudioRevisions } from './learning-studio-realtime';
+import { requestLearningLiveNotes } from './learning-live-notes';
+import { liveNotesRequestSchema } from '../src/shared/live-notes.contract';
+import { createLearningStageCapture } from './learning-stage-capture';
 
 async function readIdentity() {
   const client = getSofiaClient();
@@ -21,10 +24,14 @@ async function readIdentity() {
   return { userId: expectedUser, accessToken: data.session.access_token };
 }
 
+/**
+ * `isHubMainFrame` confirma que el emisor es el documento principal vigente de la
+ * ventana de Hub; sin él, los canales que lo exigen fallan cerrados.
+ */
 export function registerLearningLiveHandlers(openTab: (url: string) => Promise<unknown>, onProcessed: (reference: LearningLiveSessionReference) => void,
-  canDismissPending: (event: IpcMainInvokeEvent) => boolean = () => false): void {
+  isHubMainFrame: (event: IpcMainInvokeEvent) => boolean = () => false): void {
   ipcMain.handle('learning-live:dismiss-pending', async (event, input: unknown) => {
-    if (!canDismissPending(event)) return { success: false, error: 'Solicitud no autorizada.' };
+    if (!isHubMainFrame(event)) return { success: false, error: 'Solicitud no autorizada.' };
     const reference = parseLearningLiveSession(input);
     if (!reference) return { success: false, error: 'Referencia de sesión inválida.' };
     onProcessed(reference);
@@ -114,5 +121,23 @@ export function registerLearningLiveHandlers(openTab: (url: string) => Promise<u
     try {
       return await requestLearningWorkspace(parsed.data, { baseUrl: readLearningBaseUrl(), getIdentity: readIdentity });
     } finally { workspaceInFlight--; }
+  });
+  ipcMain.handle('learning-live:notes', async (event, input: unknown) => {
+    if (!isHubMainFrame(event)) return { success: false, code: 'access_denied', error: 'Solicitud no autorizada.' };
+    const parsed = liveNotesRequestSchema.safeParse(input);
+    if (!parsed.success) return { success: false, code: 'access_denied', error: 'Solicitud de notas inválida.' };
+    if (workspaceInFlight >= 4) return { success: false, code: 'unavailable', error: 'Espera a que termine la operación anterior.' };
+    workspaceInFlight++;
+    try {
+      return await requestLearningLiveNotes(parsed.data, { baseUrl: readLearningBaseUrl(), getIdentity: readIdentity });
+    } finally { workspaceInFlight--; }
+  });
+  // Solo la ventana principal puede capturar su propio escenario; nunca otra ventana ni un subframe.
+  const captureStage = createLearningStageCapture();
+  ipcMain.handle('learning-live:capture-stage', async (event, input: unknown) => {
+    if (!isHubMainFrame(event)) return { success: false, error: 'Solicitud no autorizada.' };
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const viewport = window && !window.isDestroyed() ? window.getContentBounds() : null;
+    return captureStage(event.sender, viewport, input);
   });
 }

@@ -5,6 +5,8 @@ export const CHANNEL_GROUP_4 = [
   'learning-live:watch-studio',
   'learning-live:unwatch-studio',
   'learning-live:studio-event',
+  'learning-live:notes',
+  'learning-live:capture-stage',
   'integrated-browser:get-state',
   'integrated-browser:ecosystem-connect',
   'integrated-browser:session-restore',

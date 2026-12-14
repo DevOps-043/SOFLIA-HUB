@@ -45,7 +45,7 @@ secretos y cuatro capas. El renderer distingue revisión local nativa de otras
 rutas. Usa servicios/puertos sustituidos y pruebas existentes de herramientas;
 no ejecuta GUI, shell, correo ni recursos del usuario para esta verificación.
 
-El inventario del cambio contiene 901 archivos de prueba: 561 para main y 317
+El inventario del cambio contiene 908 archivos de prueba: 565 para main y 320
 para renderer, además de los archivos de prueba de scripts. El validador documental recalcula estas cifras; el numero de casos
 ejecutados se registra en el reporte de evidencia de cada cambio, no aqui.
 

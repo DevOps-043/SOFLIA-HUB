@@ -64,13 +64,43 @@ export function start(initial: MessageEvent) {
   }
   async function checked(result: unknown) { const value = await result; if (value && typeof value === 'object' && ('type' in value || value instanceof Error)) throw new Error('Video SDK rechazó la acción.'); }
   const roomFailure = (error: unknown) => (error instanceof RoomSyncError ? error.detail : 'La llamada no confirmó el cambio de sala.').slice(0, 240);
-  /** Un fallo de salas se informa como estado con motivo; no como error genérico de medios. */
-  async function syncRooms() {
+  /** Cerrar y reabrir salas depende de eventos del SDK; un sondeo acotado evita esperar para siempre. */
+  const ROOM_RETRY_MS = 1500, ROOM_RETRY_LIMIT = 10;
+  let roomRetry: ReturnType<typeof setTimeout> | undefined, roomRetries = 0;
+  /** Sala académica elegida: el audio y video entra en cuanto el SDK abre o invita a la sala. */
+  let desiredRoom: string | null = null;
+  /** Un fallo de salas, también un plan inválido, se informa como estado con motivo; no como error genérico de medios. */
+  async function syncRooms(update?: { plan: unknown }) {
+    if (update) {
+      try { rooms.setPlan(update.plan); roomPlanReceived = true; roomRetries = 0; }
+      catch { return { status: 'error' as const, missing: 0, detail: 'El plan de salas recibido no es válido.' }; }
+    }
     try { return await rooms.sync(); }
     catch (error) { return { status: 'error' as const, missing: 0, detail: roomFailure(error) }; }
   }
+  function publishRooms(result: Awaited<ReturnType<typeof syncRooms>>) {
+    emit('rooms-status', result);
+    clearTimeout(roomRetry);
+    if (result.status !== 'waiting' || result.missing) { roomRetries = 0; return; }
+    if (roomRetries >= ROOM_RETRY_LIMIT) return;
+    roomRetries++;
+    roomRetry = setTimeout(() => { if (roomPlanReceived) roomAction(async () => publishRooms(await syncRooms())); }, ROOM_RETRY_MS);
+  }
   function action(task: () => Promise<void>) {
     operations = operations.then(async () => { if (joined && !disposed) { await task(); media(); } }).catch(() => failure());
+  }
+  /** Las salas usan su propia cola: micrófono, cámara o pantalla sin respuesta no bloquean visitas ni sincronización. */
+  let roomOperations = Promise.resolve();
+  function roomAction(task: () => Promise<void>) {
+    roomOperations = roomOperations.then(async () => { if (joined && !disposed) { await task(); media(); } }).catch(() => failure());
+  }
+  /** Entra a la sala deseada si el SDK ya lo permite; si no, se reintenta con el próximo evento de salas. */
+  async function joinDesiredRoom() {
+    const target = desiredRoom, active = currentSubsession();
+    // Durante un cambio en curso no se pide otra entrada: el SDK la duplicaría.
+    if (!target || switchingRoom || String(active?.userStatus) === 'joining' || roomVideoContext(active) === target) return;
+    try { await rooms.visit(target); render(); }
+    catch { /* La sala académica sigue activa; el aviso del panel explica la espera. */ }
   }
   async function listen() {
     if (!participant || audio || (speakerOnly && !autoplayBlocked)) return;
@@ -129,7 +159,11 @@ export function start(initial: MessageEvent) {
   let switchingRoom = false;
   const currentSubsession = () => client.getSubsessionClient().getCurrentSubsession();
   const currentRoom = () => switchingRoom ? undefined : roomVideoContext(currentSubsession());
-  function reportVisual() { emit('visual', { cameras: videos.size > 0, remoteShare: !!remoteShare, roomId: publishedRoom }); }
+  function reportVisual() {
+    // La cámara propia del participante no reclama el escenario: solo cuentan las de los demás.
+    const own = participant ? client.getCurrentUserInfo()?.userId : undefined;
+    emit('visual', { cameras: [...videos.keys()].some(id => id !== own), remoteShare: !!remoteShare, roomId: publishedRoom });
+  }
   async function stopShare() {
     if (shared) sharing.stop();
     if (joined) await checked(stream.stopShareScreen());
@@ -255,8 +289,8 @@ export function start(initial: MessageEvent) {
   async function dispose() {
     if (disposed) return;
     disposed = true;
-    clearTimeout(recordingTimer); sharing.dispose(); programAudio.close(); signals.dispose(); window.removeEventListener('message', receive);
-    try { await joinTask; await operations; await renders; if (joined) await checked(client.leave()); }
+    clearTimeout(recordingTimer); clearTimeout(roomRetry); sharing.dispose(); programAudio.close(); signals.dispose(); window.removeEventListener('message', receive);
+    try { await joinTask; await operations; await roomOperations; await renders; if (joined) await checked(client.leave()); }
     catch { /* La destrucción del cliente libera los recursos aunque la red falle. */ }
     finally { joined = false; await ZoomVideo.destroyClient(); root.replaceChildren(); emit('disconnected'); }
   }
@@ -293,15 +327,25 @@ export function start(initial: MessageEvent) {
       if (detail) await checked(transcription.startLiveTranscription());
       captionsEnabled = detail; controls();
     });
-    else if(type==='sync-rooms')action(async()=>{rooms.setPlan(detail);roomPlanReceived=true;emit('rooms-status',await syncRooms());});
-    else if(type==='visit-room')action(async()=>{
+    else if(type==='sync-rooms')roomAction(async()=>{publishRooms(await syncRooms({plan:detail}));});
+    else if(type==='visit-room'){
       const room=detail?.room_id,request=detail?.request_id;
-      if(typeof request!=='string'||!/^[-a-f0-9]{36}$/.test(request)||room!==null&&(typeof room!=='string'||!/^[-a-f0-9]{36}$/.test(room)))throw new Error('Sala inválida.');
-      // Una visita fallida responde de inmediato con su motivo; no deja esperar al panel.
-      try{await rooms.visit(room);}
-      catch(error){emit('room-error',{request_id:request,detail:roomFailure(error)});return;}
-      render();emit('room-joined',{room_id:room,request_id:request});
-    });
+      if(typeof request!=='string'||!/^[-a-f0-9]{36}$/.test(request))return;
+      if(room!==null&&(typeof room!=='string'||!/^[-a-f0-9]{36}$/.test(room))){emit('room-error',{request_id:request,detail:'Sala inválida.'});return;}
+      if(!joined||disposed){emit('room-error',{request_id:request,detail:'La llamada todavía no está conectada.'});return;}
+      roomAction(async()=>{
+        desiredRoom=room;
+        // Una visita fallida responde de inmediato con su motivo; no deja esperar al panel.
+        try{await rooms.visit(room);}
+        catch(error){
+          // Mientras espera la sala elegida no se queda en el audio de otro equipo.
+          const active=roomVideoContext(currentSubsession());
+          if(room!==null&&active&&active!==room){try{await rooms.visit(null);render();}catch{/* Mejor esfuerzo: el motivo original es el que importa. */}}
+          emit('room-error',{request_id:request,detail:roomFailure(error)});return;
+        }
+        render();emit('room-joined',{room_id:room,request_id:request});
+      });
+    }
   }
   window.addEventListener('message', receive);
   window.addEventListener('pagehide', () => { void dispose(); }, { once: true });
@@ -323,7 +367,11 @@ export function start(initial: MessageEvent) {
     client.on(name, () => render());
   }
   for(const name of ['user-added','main-session-user-updated','subsession-state-change'] as const)client.on(name,()=>{
-    if(roomPlanReceived&&!disposed&&joined)action(async()=>{emit('rooms-status',await syncRooms());});
+    if(roomPlanReceived&&!disposed&&joined)roomAction(async()=>{publishRooms(await syncRooms());});
+  });
+  // El participante recibe la invitación al abrirse las salas; el anfitrión, el cambio de estado.
+  for(const name of ['subsession-invite-to-join','subsession-state-change'] as const)client.on(name,()=>{
+    if(desiredRoom&&!disposed&&joined)roomAction(joinDesiredRoom);
   });
   client.on('device-change',()=>{if(joined&&!disposed)reportDevices();});
   client.on('auto-play-audio-failed', () => {

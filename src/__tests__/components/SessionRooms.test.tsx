@@ -5,6 +5,7 @@ import { InstructorRoomPanel } from '../../components/learning-live/rooms/Instru
 import { RoomWorkspace } from '../../components/learning-live/rooms/RoomWorkspace';
 import { InstructorStudio } from '../../components/learning-live/instructor/InstructorStudio';
 import { ParticipantStudio } from '../../components/learning-live/ParticipantStudio';
+import { ParticipantRooms } from '../../components/learning-live/participant/ParticipantRooms';
 import { StudioRuntimeContext, type StudioRuntime } from '../../components/learning-live/instructor/StudioRuntimeContext';
 import { StudioMediaContext, type StudioMediaRuntime } from '../../components/learning-live/instructor/StudioMediaContext';
 import { emptyStudioState, applyStudioCommand } from '../../shared/live-studio-domain';
@@ -69,6 +70,45 @@ describe('panel y espacio de salas', () => {
     await screen.findByText(/No se guardó el cambio/); expect(select).toHaveValue(old);
     fireEvent.click(screen.getByRole('button', { name: `Visitar ${snapshot.state.rooms[0].name}` }));
     await screen.findByText(/No se confirmó el cambio de sala/); expect(visit).toHaveBeenCalledOnce();
+  });
+  it('muestra por qué espera el audio y video y visita la sala aunque siga pendiente', async () => {
+    openRooms();
+    media.roomsStatus = { status: 'waiting', missing: 0, detail: 'Se están cerrando las salas anteriores.' };
+    media.retryRoomAudio = vi.fn();
+    visit.mockImplementation(async () => { media.roomNotice = 'Entraste a la sala: ya puedes usar su chat y actividad. El audio y video de la sala aún no está disponible: Las salas de audio y video aún no están abiertas.'; return true; });
+    const onVisit = vi.fn();
+    render(<Harness><InstructorRoomPanel onReturn={vi.fn()} onVisit={onVisit} /></Harness>);
+    expect(screen.getByText('Esperando confirmación del audio y video de las salas: Se están cerrando las salas anteriores.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Visitar ${snapshot.state.rooms[0].name}` }));
+    await waitFor(() => expect(onVisit).toHaveBeenCalledOnce());
+    expect(await screen.findByText(/aún no están abiertas/)).toBeInTheDocument();
+    expect(screen.queryByText(/No se confirmó el cambio de sala/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar audio y video' }));
+    expect(media.retryRoomAudio).toHaveBeenCalledOnce();
+  });
+  it('el participante entra a su sala con aviso no bloqueante y el diálogo explica la espera', async () => {
+    openRooms();
+    const room = snapshot.state.rooms.find(item => item.user_ids.includes(id(10)))!;
+    snapshot = { ...snapshot, can_manage: false, user_id: id(10) };
+    media.retryRoomAudio = vi.fn();
+    visit.mockImplementation(async () => { media.roomNotice = 'Entraste a la sala: ya puedes usar su chat y actividad. El audio y video de la sala aún no está disponible: Las salas de audio y video aún no están abiertas.'; return true; });
+    const close = vi.fn();
+    render(<Harness><ParticipantRooms onClose={close} /></Harness>);
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(await screen.findByText(/aún no están abiertas/)).toBeInTheDocument();
+    expect(visit).toHaveBeenCalledWith(room.id);
+    expect(screen.queryByText(/No se confirmó el cambio de sala/)).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar audio y video' }));
+    expect(media.retryRoomAudio).toHaveBeenCalledOnce();
+  });
+  it('el diálogo del participante se cierra cuando la sala y el audio y video se confirman', async () => {
+    openRooms();
+    snapshot = { ...snapshot, can_manage: false, user_id: id(10) };
+    const close = vi.fn();
+    render(<Harness><ParticipantRooms onClose={close} /></Harness>);
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(close).toHaveBeenCalled());
   });
   it('renombra y exige cierre explícito conservando la actividad', async () => {
     openRooms(); render(<Harness reactive><InstructorRoomPanel onReturn={vi.fn()} /></Harness>);

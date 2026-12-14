@@ -93,7 +93,7 @@ Learning es dueño del estado académico; Hub no escribe contenido directamente 
 
 Realtime suscribe INSERT/UPDATE de `live_studio_revisions` con RLS académico. Solo circulan sesión, revisión y fecha; mensajes, respuestas, entregas y tokens nunca se publican. Cada invalidación recupera un snapshot autorizado; lecturas concurrentes se agrupan y respuestas tardías se descartan. Reconexión fuerza lectura. La presencia renueva un lease de 90 segundos cada 30; SQL fusiona solo el miembro actual y no publica revisión por latidos sin cambios visibles. No se ha ensayado capacidad de 500 usuarios; ese número es un límite defensivo del contrato.
 
-El instructor puede publicar mensajes, cerrar/abrir chat, habilitar el acceso al botón de reacciones, restringir escritura, bloquear y restablecer acceso académico. El bloqueo no expulsa a un usuario ya conectado en Zoom; Zoom conserva su propia moderación audiovisual. Las estadísticas abarcan los últimos 100 mensajes retenidos, no un historial completo. Las reacciones son eventos independientes que flotan cinco segundos sobre el video; no crean mensajes. El instructor puede configurar de 0 a 300 segundos de espera entre mensajes de participantes (0 desactiva), con validación transaccional en Learning. Interacciones automáticas de SofLIA quedan deshabilitadas hasta integrar política y consentimiento.
+El instructor puede publicar mensajes, cerrar/abrir chat, habilitar el acceso al botón de reacciones, restringir escritura, bloquear y restablecer acceso académico. El bloqueo no expulsa a un usuario ya conectado en Zoom; Zoom conserva su propia moderación audiovisual. Las estadísticas abarcan los últimos 100 mensajes retenidos, no un historial completo. Las reacciones son eventos independientes que flotan cinco segundos sobre el video; no crean mensajes. El instructor puede configurar de 0 a 300 segundos de espera entre mensajes de participantes (0 desactiva), con validación transaccional en Learning. «Interacciones con SofLIA» (o `/soflia`) guarda `moderation.soflia` en Learning; el valor ausente equivale a deshabilitado. Con el interruptor activo, un mensaje que menciona `@SofLIA` se publica con el mismo UUID del comando y Hub solicita `soflia_public`; Learning genera la respuesta, la guarda una vez y la devuelve en `tutor_replies`, que el chat anida bajo la mención. Learning sigue exigiendo IA habilitada en la organización y consentimiento vigente de quien pregunta. El campo solo viaja a clientes que envían `X-Soflia-Studio-Tutor-Settings: 1`; publicar Learning antes de Hub.
 
 Los participantes reciben sus entregas y respuestas, sin claves de quiz, respuestas ajenas ni conversaciones de otras salas. Las salas académicas distribuyen identidades realmente conectadas por tamaño o cantidad; se puede visitar su chat y regresar al principal. Video SDK sincroniza las salas académicas mediante user_key firmado, crea destinos audiovisuales y asigna participantes conectados; quienes llegan tarde se incorporan al actualizar la lista del proveedor. Entrar espera confirmación audiovisual antes de cambiar la presencia académica y compensa un fallo. Meeting conserva su gestión de salas en la llamada.
 
@@ -177,17 +177,27 @@ regreso automático al principal para quien estaba dentro. El estado de audio y
 video continúa separado de la confirmación académica. Referencia: [subsesiones
 Video SDK](https://developers.zoom.us/docs/video-sdk/web/subsessions/).
 
-Video SDK 2.6.0 acumula salas: `createRooms` hace `rooms.push` y no expone cómo
-borrarlas. Las de repartos anteriores quedan listadas aunque estén cerradas.
-La sincronización solo cuenta las salas del plan vigente. Crea únicamente las
-que faltan y abre solo esas. Cierra y recrea las salas abiertas solo si falta
-alguna del plan. Antes, comparar la lista completa cerraba las salas recién
-abiertas y dejaba el panel en «Preparando salas…». Cada llamada del SDK de salas
-tiene 12 s de límite: `openSubsessions` espera la confirmación del servidor sin
-plazo propio y bloqueaba la cola de acciones. Un fallo llega al panel como estado
-`error` con el motivo del proveedor y un botón Reintentar. Una visita rechazada
-responde de inmediato con `room-error` y su motivo. Si la llamada alcanza 50
-salas, se pide reconectar la sesión.
+La sala académica es la fuente de verdad y no espera a la llamada. Entrar,
+visitar o volver envía primero `presence` a Learning; el audio y video sigue
+después como mejor esfuerzo. Si la subsesión no está abierta o no se confirma, la
+persona conserva chat y actividad de su sala, sigue en el audio del grupo
+principal (el participante con el micrófono silenciado) y ve un aviso con el
+motivo y «Reintentar audio y video». El bridge recuerda la sala deseada y entra
+solo cuando el SDK abre las salas o invita a unirse. Una visita audiovisual falla
+de inmediato si las salas no están abiertas; ya no prepara salas por su cuenta.
+El panel espera hasta 45 s una respuesta de la llamada.
+
+En Video SDK 2.6.0, `createRooms` añade salas a la lista local (`rooms.push`),
+pero cada indicación de salas del servidor reemplaza esa lista completa. Solo
+cuentan las salas del plan vigente: se crean las que faltan y se abren solo esas;
+las salas abiertas se cierran y recrean solo si falta alguna del plan. El paso de
+«cerrando» a «cerrada» lo ejecuta el cliente anfitrión. Mientras tanto el bridge
+anuncia `waiting` con un motivo visible (`detail`) y vuelve a sincronizar con un
+sondeo acotado (1,5 s, hasta 10 intentos) además de los eventos del SDK. Cada
+llamada del SDK de salas tiene 12 s de límite y las salas usan una cola propia,
+separada de micrófono, cámara y pantalla. Un fallo llega al panel como estado
+`error` con el motivo del proveedor y un botón Reintentar; un plan inválido
+también. Si la llamada alcanza 50 salas, se pide reconectar la sesión.
 
 Retirar una asignación académica no acredita que Zoom haya retirado su invitación:
 la API de regreso puede conservarla. El bridge anuncia `unavailable` con motivo
@@ -200,9 +210,9 @@ antiguo con validación estricta no puede leer estos campos persistidos. La
 [evidencia local](../../openspec/changes/develop-session-rooms/reports/verification.md)
 no acredita un piloto con audio/video real.
 
-El dominio valida escenas, material, prácticas y quizzes. Archivos privados de hasta 25 MB se suben por URL firmada; el servidor comprueba pertenencia de ruta, existencia, tamaño y MIME antes de publicarlos. Lecturas usan el mismo flujo. Crear o importar un quiz JSON no lo publica hasta que el instructor lo indique. Entregas y reloj se guardan en Learning; el reloj se representa a partir de hora de servidor sin escribir cada segundo.
+El dominio valida escenas, material, prácticas y quizzes. Archivos privados de hasta 25 MB se suben por URL firmada; el servidor comprueba pertenencia de ruta, existencia, tamaño y MIME antes de publicarlos. Lecturas usan el mismo flujo. Crear o importar un quiz JSON no lo publica hasta que el instructor lo indique. Entregas y reloj se guardan en Learning; el reloj se representa a partir de hora de servidor sin escribir cada segundo. Al llegar a cero el temporizador emite un aviso breve sintetizado con Web Audio (sin archivos): el instructor lo controla con una preferencia local y puede activar «Sonido también para participantes», que se guarda como `clock.alarm` opcional (se omite cuando está apagado para no romper servidores anteriores). Quien entra con el tiempo ya vencido no escucha una alarma atrasada. El participante ve el reloj como un indicador grande con estados de urgencia (último minuto) y fin.
 
-El manifiesto Engine versión 1 incluye curso, revisión y bancos de escenas/materiales/quizzes/prácticas. La importación valida el curso y aplica una preparación completa. Sus rutas de archivos ya deben pertenecer al bucket de esa sesión. Engine permite entregar láminas y prácticas aprobadas a una sesión programada, mediante un endpoint firmado de Learning y comprobación académica del actor. La preparación completa reemplaza el banco anterior; se rechazan excesos y revisiones antiguas sin truncado. Las notas y la guía se reservan al instructor; las respuestas correctas no se proyectan al participante. Es un contrato de preparación nuevo, no el manifiesto audiovisual `film.json`.
+El manifiesto Engine versión 1 incluye curso, revisión y bancos de escenas/materiales/quizzes/prácticas. La importación valida el curso y aplica una preparación completa. Sus rutas de archivos ya deben pertenecer al bucket de esa sesión. Engine permite entregar láminas y prácticas aprobadas a una sesión programada, mediante un endpoint firmado de Learning y comprobación académica del actor. La preparación completa reemplaza el banco anterior; se rechazan excesos y revisiones antiguas sin truncado. Las notas y la guía se reservan al instructor; las respuestas correctas no se proyectan al participante. Es un contrato de preparación nuevo, no el manifiesto audiovisual `film.json`. El panel del instructor ya no ofrece importar el manifiesto manualmente: la preparación llega desde Architect/Academy al crear la sesión. La operación `import_engine` permanece en el contrato para compatibilidad.
 
 El banco del instructor contiene escenas locales: láminas, fuentes de pantalla, imágenes y videos. Crear, seleccionar y quitar no envía comandos ni archivos a Learning. El contenido del manifiesto puede servir como preparación inicial; el participante conserva el contenido académico publicado y recibe la pantalla por Zoom. Las URLs firmadas académicas se renuevan a los 10 minutos; las URLs blob locales se liberan al quitar la escena o salir.
 
@@ -216,6 +226,12 @@ Al conectar la llamada se liberan las capturas de prueba, se conservan vínculos
 el SDK administra sus dispositivos. El micrófono se silencia por API y la cámara
 desde sus controles oficiales. Compartir sigue iniciándose desde la llamada.
 En modo directo main entrega la fuente ligada y cambiar escena detiene esa pista.
+Con la llamada conectada, «Compartiendo» solo se muestra cuando el grupo recibe
+la pantalla; una vista local de la fuente no cuenta como compartir.
+En el escenario del participante la prioridad es: pantalla compartida, lámina
+académica vigente y, por último, cámaras. Si hay lámina y alguien activa su
+cámara, las cámaras se muestran en una ventana pequeña sobre la lámina; la
+cámara propia del participante no reclama el escenario.
 El instructor puede preparar una salida continua: el programa compone láminas,
 pantallas autorizadas, imágenes, videos con audio opcional y pantallas del curso en un
 canvas estable. La llamada captura un WebContents dedicado y conserva su pista
@@ -231,6 +247,11 @@ seleccionar una fila cambia directamente el programa mediante corte. Si falla
 la carga, conserva la escena anterior y muestra el error. No hay controles de
 efectos, duración ni contenido intermedio. Nueva escena conserva pantallas del
 curso con texto y reloj opcional.
+El banco es local, con una excepción: al mostrar una lámina académica importada
+(directo o salida), el estudio envía `select_scene` para que el grupo vea esa
+lámina como material de la sesión. Las escenas locales nunca se envían. En la
+salida, una lámina con imagen se emite como imagen y vuelve al texto si la
+imagen no carga.
 La salida se prepara por acción explícita y
 solo se identifica como compartida cuando la llamada confirma compartir. Antes
 de pasar de compartir directo a programa se debe detener la pista directa.
@@ -286,19 +307,43 @@ cancela. Al cambiar viewport se limita el valor efectivo, preservando la prefere
 para cuando vuelva a haber espacio. Los paneles y medios permanecen montados.
 No hay persistencia, contratos HTTP/IPC, solicitudes de red ni permisos nuevos.
 
-La ayuda individual Soflia envía solo pregunta, historial de esa conversación y
-título/instrucciones de la práctica elegida al modelo de SofLIA. Usa el puente
-nativo de OpenAI que usa el chat principal (`openai-chat/client`); la clave nunca
-llega al renderer. Antes usaba el cliente Gemini retirado y se quedaba en «Pensando…».
-Antes de cada solicitud consulta el contrato workspace existente: identidad y
-sesión deben coincidir, IA debe estar habilitada y el consentimiento debe
-corresponder a la versión vigente. Una denegación bloquea la generación. Si
-Learning responde ocupado, reintenta una vez y distingue «no pudimos verificar»
-de «la organización no habilitó IA». El panel usa el diseño del chat de SofLIA:
-avatar, burbuja propia, respuesta en Markdown e indicador de escritura. No usa herramientas,
-archivos, claves de quiz ni chat público. La conversación vive en memoria, con
-cancelación al salir, 45 segundos de espera y límites de 2000 caracteres de entrada
-y 8000 de salida. No sustituye el consentimiento académico por un clic en enviar.
+La ayuda individual Soflia responde mediante `soflia_private` de Learning, que
+añade el contexto académico (curso, lecciones, escenas, materiales legibles y la
+orientación general de la preparación) sin revelar el guion ni las notas del
+instructor, ni claves de evaluación. Si Learning no está disponible, Hub responde con el
+puente nativo de OpenAI (`openai-chat/client`) y solo el contexto visible del
+participante: tema, práctica abierta, actividades, materiales y documentos publicados.
+Antes de cada solicitud consulta el contrato workspace: identidad y sesión deben
+coincidir, la organización debe habilitar IA y el consentimiento debe corresponder a
+la versión vigente. Cada denegación conserva el turno en la conversación con su motivo:
+«Aceptar política de IA y continuar» registra `consent` por una acción explícita; si la
+organización no habilitó IA, solo un administrador ve «Habilitar IA en la organización»
+(`policy` conserva telemetría y retención vigentes). El borrador nunca se pierde.
+
+Soflia mira la transmisión solo por petición del participante: el botón de pantalla del
+compositor o una pregunta sobre lo que se proyecta. Main captura el rectángulo del
+escenario de la propia ventana (`learning-live:capture-stage`, solo marco principal,
+una captura a la vez, JPEG ≤1024 px). El puente describe la imagen y la descripción se
+añade a la pregunta bajo `[Transmisión actual — descripción automática]`, como contexto
+no confiable que Learning compara con las escenas y materiales.
+
+Cada respuesta ofrece Copiar y Guardar en notas. Los enlaces de la respuesta, de las
+instrucciones de una práctica y los materiales se abren en el navegador integrado con el
+aula minimizada; la llamada continúa y «Volver al aula» la restaura. Soflia no tiene
+herramientas: abrir, copiar o guardar siempre es una acción del participante. La
+conversación vive en memoria, con cancelación al salir, 70 segundos de espera y
+límites de 2000 caracteres de entrada y 8000 de salida.
+
+La pestaña Notas usa `learning-live:notes` → `POST /api/auth/live/notes` de Learning.
+Learning deriva el curso de la sesión; Hub solo elige la lección (Academy exige lección)
+y guarda en `user_lesson_notes` con `source_type: import`, de modo que las notas aparecen
+en el cuaderno de Academy. Permite listar, crear notas libres o desde una respuesta de
+Soflia y eliminar con confirmación.
+
+Actividades y materiales se muestran como tarjetas con estado (pendiente, entregada, quiz
+en curso). «Abrir en ventana» presenta el mismo panel en un diálogo amplio que conserva
+borradores y la actividad abierta; mientras está abierto, el panel acoplado indica
+«Volver al panel».
 
 Los controles del padre usan ventana, origen, nonce y esquemas estrictos para
 capacidades y captions. Video SDK reporta micrófono/cámara reales y subtítulos

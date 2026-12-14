@@ -18,5 +18,17 @@ export function roomConnectionLabel(connected: boolean, status?: 'ready' | 'wait
   if (status === 'ready') return 'Audio y video de las salas preparados';
   if (status === 'unavailable') return 'Gestiona las salas de audio y video desde los controles de la llamada.';
   if (missing) return `Esperando la conexión audiovisual de ${missing} participantes`;
+  // La llamada informa por qué espera (cierre de salas anteriores, reinicio del reparto).
+  if (detail) return `Esperando confirmación del audio y video de las salas: ${detail}`;
   return 'Esperando confirmación del audio y video de las salas';
+}
+
+/**
+ * Aviso no bloqueante: la sala académica ya cambió, pero el audio y video no la siguió.
+ * El participante conserva chat y actividad de su sala y sigue en el audio del grupo principal.
+ */
+export function roomAudioNotice(room: string | null, reason: string, participant: boolean) {
+  const why = reason.trim() ? `: ${reason.trim().replace(/[.\s]+$/, '')}.` : '.';
+  if (!room) return `Volviste al grupo principal. El audio y video no confirmó el regreso${why}`;
+  return `Entraste a la sala: ya puedes usar su chat y actividad. El audio y video de la sala aún no está disponible${why} Sigues en el audio del grupo principal${participant ? ' con el micrófono silenciado' : ''}; se conectará solo cuando la sala esté lista.`;
 }

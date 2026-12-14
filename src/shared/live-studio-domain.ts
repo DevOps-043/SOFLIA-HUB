@@ -44,7 +44,11 @@ export function applyStudioCommand(previous: StudioState, input: StudioCommand, 
       state.participation[actor.id]={...previousParticipation,last_message_at:now};
       state.messages = [...state.messages.slice(-99), { id: commandId, user_id: actor.id, author: actor.name, instructor: actor.canManage, content: command.content, question: command.question, room_id: command.room_id, created_at: now }]; break;
     }
-    case 'moderation': state.moderation.locked = command.locked; state.moderation.reactions = command.reactions; break;
+    case 'moderation':
+      state.moderation.locked = command.locked; state.moderation.reactions = command.reactions;
+      // Un Hub anterior omite `soflia`: conserva la decisión vigente del instructor.
+      if (command.soflia !== undefined) state.moderation.soflia = command.soflia;
+      break;
     case 'restrict': {
       if (command.user_id === actor.id || state.members.some((member) => member.user_id === command.user_id && member.instructor)) deny('No se puede moderar a un instructor desde el chat');
       if (command.restriction !== 'none' && !state.members.some((member) => member.user_id === command.user_id)) invalid('El participante no está en la sesión');

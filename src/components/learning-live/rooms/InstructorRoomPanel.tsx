@@ -18,7 +18,7 @@ export function InstructorRoomPanel({ onReturn, onVisit }: { onReturn: () => voi
   const [notice, setNotice] = useState(''), [pending, setPending] = useState(false), [confirmClose, setConfirmClose] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null), [name, setName] = useState('');
   const sending = useRef(false);
-  const { visit, visiting, error } = useRoomVisit();
+  const { visit, visiting, error, notice: audioNotice, retryAudio } = useRoomVisit();
   const supported = snapshot.rooms_version === 1;
   const available = availableRoomMembers(snapshot);
   const practice = state.practices.find(item => item.id === practiceId);
@@ -68,6 +68,7 @@ export function InstructorRoomPanel({ onReturn, onVisit }: { onReturn: () => voi
       {supported && <section className="room-assignments" aria-label="Asignaciones del grupo"><h3>Ajusta las asignaciones</h3><p className="room-muted">Los cambios se guardan al elegir un destino. Quien cambie de sala regresará al grupo principal para entrar a su nuevo equipo.</p>{candidates.map(id => { const member = state.members.find(item => item.user_id === id), assigned = state.rooms.find(room => room.user_ids.includes(id)); return <label key={id}><span>{member?.name || 'Participante desconectado'}</span><select aria-label={`Sala de ${member?.name || id}`} disabled={disabled} value={assigned?.id || ''} onChange={event => void send({ type: 'assign_room', user_id: id, room_id: event.target.value || null }, 'Asignación guardada.')}><option value="">Grupo principal · sin asignar</option>{state.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>; })}</section>}
     </div>}
     {(notice || error) && <p className="room-notice" role="status">{error || notice}</p>}
+    {audioNotice && !error && <p className="room-notice" role="status">{audioNotice}{retryAudio && <button type="button" onClick={retryAudio}>Reintentar audio y video</button>}</p>}
     {confirmClose && <StudioDialog title="Cerrar las salas de trabajo" onClose={() => setConfirmClose(false)}><p>Todos volverán al grupo principal y se retirarán las asignaciones actuales. Las entregas y las instrucciones de la actividad se conservan.</p><button className="studio-primary-button" disabled={disabled} onClick={async () => { if (await send({ type: 'close_rooms' }, 'Salas cerradas. El grupo vuelve a la sesión principal.')) setConfirmClose(false); }}>Cerrar salas y reunir al grupo</button>{notice&&<p role="status">{notice}</p>}</StudioDialog>}
     {renaming && <StudioDialog title="Nombre de la sala" onClose={() => setRenaming(null)}><form onSubmit={async event => { event.preventDefault(); if (await send({ type: 'rename_room', room_id: renaming, name: name.trim() }, 'Nombre de sala guardado.')) setRenaming(null); }}><label>Nombre<input required maxLength={60} value={name} onChange={event => setName(event.target.value)} /></label><button className="studio-primary-button" disabled={disabled || !name.trim()}>Guardar nombre</button>{notice&&<p role="status">{notice}</p>}</form></StudioDialog>}
   </section>;

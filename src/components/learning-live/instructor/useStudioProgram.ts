@@ -42,6 +42,8 @@ export function useStudioProgram(onAudio?:(stream:MediaStream|null)=>void,sharin
     if (alive.current) { setPending(false); setState('idle'); setProgramScene(null); }
   }
   async function source(scene: StudioPreparedScene, current: () => boolean, signal: AbortSignal): Promise<ProgramSource> {
+    // Una lámina con imagen se emite igual que en la vista previa; sin imagen (o si caducó) queda el texto.
+    if (scene.kind === 'slide' && scene.assetUrl) return createMediaProgramSource(scene, undefined, signal).catch((error) => { if (signal.aborted || !current()) throw error; return createTextProgramSource(scene); });
     if (scene.kind === 'holding' || scene.kind === 'slide') return createTextProgramSource(scene);
     if (scene.kind === 'screen') {
       if (!scene.capture) throw new Error('Vincula la fuente antes de pasarla a salida.');

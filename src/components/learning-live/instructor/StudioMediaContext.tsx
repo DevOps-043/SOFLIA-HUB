@@ -8,7 +8,12 @@ import type { StudioShareStats, StudioVideoQuality } from '../../../shared/studi
 export type StudioMediaRuntime = ReturnType<typeof useStudioMedia> & {
   configureProgramAudio?: (stream: MediaStream | null) => void;
   programAudioAvailable?: boolean;
+  /** Cambia la sala académica; el audio y video la sigue cuando la llamada puede (`true` = sala académica confirmada). */
   visitRoom?: (id: string | null) => Promise<boolean>;
+  /** Aviso no bloqueante cuando la sala académica cambió y el audio y video todavía no. */
+  roomNotice?: string;
+  /** Reintenta solo el cambio audiovisual hacia la sala académica vigente. */
+  retryRoomAudio?: () => void;
   roomsStatus?: StudioRoomsStatus | null;
   zoomConnected: boolean;
   zoomPending: boolean;

@@ -40,6 +40,8 @@ describe('frontera HTTP del estudio', () => {
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).not.toHaveProperty('participation_version');
     expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Participation']).toBe('1');
     expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Rooms']).toBe('1');
+    expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Tutor-Settings']).toBe('1');
+    expect(fetcher.mock.calls[0][1].headers['X-Soflia-Studio-Clock-Alarm']).toBe('1');
   });
   it('negocia preparación y documentos y descarta preparación privada para un participante', async () => {
     const preparation = {

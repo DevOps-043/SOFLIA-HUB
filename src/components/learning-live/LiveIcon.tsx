@@ -36,6 +36,11 @@ const paths = {
   logout: <><path d="M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M9 12h13m-4-4 4 4-4 4" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3" /></>,
+  copy: <><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" /></>,
+  bookmark: <path d="M6 3h12v18l-6-4-6 4V3Z" />,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
+  expand: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,
+  note: <><path d="M5 3h10l4 4v14H5V3Z" /><path d="M15 3v4h4M8 12h8M8 16h5" /></>,
 };
 export type LiveIconName = keyof typeof paths;
 export function LiveIcon({ name, className, style }: { name: LiveIconName; className?: string; style?: CSSProperties }) {

@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useStudioRuntime } from '../instructor/StudioRuntimeContext';
 import { useStudioMediaRuntime } from '../instructor/StudioMediaContext';
 
+/**
+ * Cambia la sala académica. `ok` solo depende de Learning; si el audio y video no la
+ * sigue, `notice` lo explica sin bloquear chat ni actividad de la sala.
+ */
 export function useRoomVisit() {
   const runtime = useStudioRuntime()!;
   const media = useStudioMediaRuntime();
@@ -23,5 +27,5 @@ export function useRoomVisit() {
       if (alive.current) setVisiting(false);
     }
   }
-  return { visit, visiting, error };
+  return { visit, visiting, error, notice: media?.roomNotice ?? '', retryAudio: media?.retryRoomAudio };
 }

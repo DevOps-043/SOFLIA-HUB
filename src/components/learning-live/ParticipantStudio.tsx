@@ -1,5 +1,5 @@
 import { useStudioDimensions } from './useStudioDimensions';
-import { useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import { useStudioRuntime } from './instructor/StudioRuntimeContext';
 import { StudioLiveClock } from './instructor/StudioLiveClock';
 import { StudioResizeHandle } from './StudioResizeHandle';
@@ -9,7 +9,8 @@ import { RoomWorkspace } from './rooms/RoomWorkspace';
 import { RoomViewControls } from './rooms/RoomViewControls';
 import { useRoomView } from './rooms/useRoomView';
 import { ParticipantStage } from './participant/ParticipantStage';
-import { ParticipantActivities } from './participant/ParticipantActivities';
+import { ParticipantActivities, type ActivitiesView } from './participant/ParticipantActivities';
+import { StudioDialog } from './instructor/StudioDialog';
 import { ParticipantConversations } from './participant/ParticipantConversations';
 import { ParticipantToolbar } from './participant/ParticipantToolbar';
 import './instructor/instructor-studio.css';
@@ -31,6 +32,10 @@ export function ParticipantStudio({ onBack, onClose }: { onBack: () => void; onC
   const [roomResources,setRoomResources]=useState(false);
   const [practiceId,setPracticeId]=useState<string>();
   const [mobile,setMobile]=useState<'class'|'chat'>('class');
+  // La ventana emergente reutiliza borradores y vista; solo una instancia del panel está montada.
+  const [popout,setPopout]=useState(false);
+  const [activitiesView,setActivitiesView]=useState<ActivitiesView>();
+  const rememberView=useCallback((view:ActivitiesView)=>setActivitiesView(view),[]);
   const {state,user_id}=snapshot;
   const participantCount = state.members.length;
   const current=state.members.find(member=>member.user_id===user_id)?.room_id;
@@ -50,7 +55,8 @@ export function ParticipantStudio({ onBack, onClose }: { onBack: () => void; onC
         <div className="participant-learning-caption"><span>{room?`Trabajando con ${room.name}`:'Aprende y participa con tu grupo'}</span><StudioLiveClock compact/></div>
         <StudioResizeHandle axis="height" side="after" label="Cambiar altura de actividades y transmisión" value={actualActivity} min={88} max={maxActivity} onChange={setActivityHeight} onReset={()=>setActivityHeight(null)}/>
         <div hidden={!!room&&!showRoomResources} className="participant-resource-container" id="room-shared-resources" role={showRoomResources?'tabpanel':undefined} aria-labelledby={showRoomResources?'room-tab-resources':undefined}>
-          <ParticipantActivities draftStore={practiceDrafts} onPractice={setPracticeId} onExpandedChange={setActivityExpanded}/>
+          {popout ? <section className="participant-learning-dock studio-panel" aria-label="Actividades y materiales"><div className="participant-popped-out"><span>Actividades y materiales abiertos en una ventana.</span><button type="button" onClick={()=>setPopout(false)}>Volver al panel</button></div></section>
+            : <ParticipantActivities draftStore={practiceDrafts} onPractice={setPracticeId} onExpandedChange={setActivityExpanded} onPopout={()=>setPopout(true)} initialView={activitiesView} onViewChange={rememberView}/>}
         </div>
         <ParticipantToolbar onClose={onClose}/>
       </main>
@@ -59,5 +65,8 @@ export function ParticipantStudio({ onBack, onClose }: { onBack: () => void; onC
         roomDetails={<RoomWorkspace hidden={!roomView.activity} draftStore={practiceDrafts} onResourcesChange={setRoomResources} />}
         room={room?{id:room.id,name:room.name,participants:room.user_ids.length}:null} practiceId={showRoomResources?practiceId??roomPractice:roomPractice??practiceId}/>
     </div>
+    {popout&&<StudioDialog title="Actividades y materiales" icon="grid" closeLabel="Cerrar ventana de actividades" className="participant-activities-window" onClose={()=>setPopout(false)}>
+      <ParticipantActivities windowed draftStore={practiceDrafts} onPractice={setPracticeId} initialView={activitiesView} onViewChange={rememberView}/>
+    </StudioDialog>}
   </section>;
 }
