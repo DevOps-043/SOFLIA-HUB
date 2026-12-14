@@ -6,6 +6,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 
 ## [Sin publicar]
 
+## [1.0.1] - 2026-12-14
+
+### Novedades
+
+- Crea quizzes con hasta 20 preguntas y combina elección única con respuestas abiertas.
+- Marca la respuesta correcta, guarda el quiz en Academy y publícalo cuando el grupo esté listo.
+- Retoma las preguntas pendientes y consulta la participación y los aciertos por pregunta en las métricas de la sesión.
+- Edita tus notas durante la clase y comparte tu valoración de la sesión.
+
 ## [1.0.0] - 2026-12-05
 
 Esta versión reúne el nuevo espacio de proyectos, las mejoras del aula de

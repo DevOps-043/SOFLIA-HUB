@@ -1,0 +1,7 @@
+# Verificación de quizzes síncronos · 14 de diciembre de 2026
+
+- Hub. Las pruebas dirigidas verifican creación mixta, claves, privacidad, duplicados, recuperación y cabecera de compatibilidad. La suite local con cobertura iniciada antes del cambio de versión pasó 8229 pruebas y omitió cinco. La cobertura de líneas fue del 66,07 %. Pasaron typecheck, lint incremental, harness, documentación, OpenSpec y las 71 pruebas de calidad. Para las 33 pruebas Python se usó SOFLIA_TEST_PYTHON con 3.12.14.
+- Hub 1.0.1. La primera ejecución remota detectó la ausencia de notas para la nueva versión. Tras incorporarlas pasaron las 94 pruebas de historial, caja de herramientas, participante y acceso al estudio.
+- Academy. Pasaron 647 pruebas de sesiones, rutas y notas y 45 pruebas de cobertura crítica. La auditoría estricta verificó 604 rutas y 479 archivos para paginación. Se comprobó la lectura de un XLSX tras actualizar unzipper. El análisis general local de features sigue registrando errores fuera de live.
+- Supabase Learning. Se aplicaron live_session_ratings y live_session_metrics, en ese orden. Se comprobaron cinco tablas con RLS sin acceso directo para anon ni authenticated, tres RPC restringidas y dos disparadores activos. No se insertaron datos de alumnos para la prueba.
+- Persistencia y reversión. El quiz usa el estado de sesión existente. Mantener el lector compatible de Academy si se revierte Hub. Las migraciones incluyen instrucciones de reversión. Queda fuera de esta evidencia el ensayo con dos cuentas reales en Zoom.
