@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import type { ZoomJoin } from '../../../shared/live-studio.contract';
-import { studioRoomsStatusSchema,type StudioRoomsStatus } from '../../../shared/studio-call';
+import { studioRoomAudioCodeSchema,studioRoomsStatusSchema,type StudioRoomAudioCode,type StudioRoomsStatus } from '../../../shared/studio-call';
 import {StudioProgramAudioSender} from '../../../services/studio-program-audio';
 import { studioCallControlsSchema, studioCaptionSchema, studioCallDevicesSchema, type StudioCallDevices, type StudioCallCommand, type StudioCallControls, type StudioCaption } from '../../../shared/studio-call';
 import { studioCallVisualSchema, studioRecordingStatusSchema, type StudioCallVisual, type StudioRecordingStatus } from '../../../shared/studio-call';
@@ -11,7 +11,7 @@ import { studioFrameUrl } from './studio-frame-url';
 /** Una visita puede incluir unirse y salir de subsesiones (12 s por llamada del SDK); el panel no la abandona antes. */
 const ROOM_VISIT_TIMEOUT_MS = 45000;
 export type StudioZoomHandle = { command: (type: StudioCallCommand, detail?: unknown) => void; visitRoom:(id:string|null)=>Promise<boolean>;setProgramAudio:(stream:MediaStream|null)=>Promise<boolean> };
-export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; onRoomError?: (detail: string) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, onRoomError, quality = 'compatible', participant = false }, handle) {
+export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; onRoomError?: (detail: string, code: StudioRoomAudioCode) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, onRoomError, quality = 'compatible', participant = false }, handle) {
   const frame = useRef<HTMLIFrameElement>(null);
   const connected = useRef(false);
   const [nonce] = useState(() => crypto.randomUUID());
@@ -26,7 +26,7 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
   if(!audioSender.current)audioSender.current=new StudioProgramAudioSender((type,detail)=>frame.current?.contentWindow?.postMessage({source:'soflia-studio',nonce,type,detail},targetOrigin),()=>callbacks.current.onStatus(connected.current,"El audio del programa se interrumpió. Detén compartir y vuelve a prepararlo."));
   useImperativeHandle(handle, () => ({ setProgramAudio:stream=>audioSender.current!.set(stream), command: (type, detail) => frame.current?.contentWindow?.postMessage({ source: 'soflia-studio', nonce, type, detail }, targetOrigin), visitRoom:(id)=>new Promise<boolean>(resolve=>{
     const request=crypto.randomUUID();
-    const timer=window.setTimeout(()=>{roomRequests.current.delete(request);roomErrorCallback.current?.('La llamada no respondió a tiempo.');resolve(false);},ROOM_VISIT_TIMEOUT_MS);
+    const timer=window.setTimeout(()=>{roomRequests.current.delete(request);roomErrorCallback.current?.('La llamada no respondió a tiempo.','error');resolve(false);},ROOM_VISIT_TIMEOUT_MS);
     roomRequests.current.set(request,{resolve,timer});
     frame.current?.contentWindow?.postMessage({source:'soflia-studio',nonce,type:'visit-room',detail:{room_id:id,request_id:request}},targetOrigin);
   }) }), [nonce, targetOrigin]);
@@ -44,7 +44,7 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
       else if(message.type==='rooms-status'){const result=studioRoomsStatusSchema.safeParse(message.detail);if(result.success)roomsCallback.current?.(result.data);}
       else if(message.type==='room-error'&&typeof message.detail?.request_id==='string'){
         const request=roomRequests.current.get(message.detail.request_id);
-        if(request){window.clearTimeout(request.timer);roomRequests.current.delete(message.detail.request_id);roomErrorCallback.current?.(typeof message.detail.detail==='string'?message.detail.detail.slice(0,240):'');request.resolve(false);}
+        if(request){window.clearTimeout(request.timer);roomRequests.current.delete(message.detail.request_id);roomErrorCallback.current?.(typeof message.detail.detail==='string'?message.detail.detail.slice(0,240):'',studioRoomAudioCodeSchema.catch('error').parse(message.detail.code));request.resolve(false);}
       }
       else if(message.type==='room-joined'&&typeof message.detail?.request_id==='string'){
         const request=roomRequests.current.get(message.detail.request_id);

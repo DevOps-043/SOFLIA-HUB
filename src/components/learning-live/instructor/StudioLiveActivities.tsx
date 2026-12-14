@@ -3,6 +3,8 @@ import { LiveIcon } from '../LiveIcon';
 import { StudioDialog } from './StudioDialog';
 import { StudioNumberField } from './StudioNumberField';
 import { StudioClock } from './StudioClock';
+import { StudioClockStatus } from './StudioLiveClock';
+import { StudioToolSection } from './StudioToolSection';
 import { StudioConductionPanel } from './StudioConductionPanel';
 import SelectDropdown from '../../ui/SelectDropdown';
 import { useStudioRuntime } from './StudioRuntimeContext';
@@ -68,37 +70,40 @@ export function StudioLiveActivities({onOpenRooms}:{onOpenRooms?:()=>void}) {
     }
     if (success) { setDialog(null); setNotice('Cambios guardados en Learning.'); }
   }
+  const liveQuiz = state.quizzes.some((quiz) => quiz.id === state.active_quiz_id);
   return <aside className="studio-panel studio-activities" aria-label="Actividades y recursos"><header className="studio-panel-heading"><h2><LiveIcon name="grid" />Tu caja de herramientas</h2></header><div className="studio-activities-content">
     <StudioConductionPanel />
-    <div className="studio-section-caption"><span>ACTIVIDADES</span><span>{participants} participantes conectados</span></div>
-    <button className="studio-activity-card" disabled={runtime.busy} onClick={() => onOpenRooms ? onOpenRooms() : setDialog('rooms')}><span className="studio-tool-icon"><LiveIcon name="users" /></span><span><strong>Salas de práctica</strong><small>Prepara actividades y acompaña a tus equipos.</small></span><LiveIcon name="plus" /></button>
-    {state.rooms.length > 0 && <section className="studio-prepared-activity"><div><strong>{state.rooms.length} salas académicas</strong><button aria-label="Cerrar salas" disabled={runtime.busy} onClick={() => onOpenRooms ? onOpenRooms() : void runtime.send({ type: 'close_rooms' })}><LiveIcon name="close" /></button></div><div className="studio-room-grid">{state.rooms.map((room) => <span key={room.id}>{room.name}<small>{room.user_ids.length} participantes</small></span>)}</div><small>Chat de equipo y actividades. El estado de audio y video se muestra en el panel de salas.</small></section>}
-    <button className="studio-activity-card" onClick={() => setDialog('practice')}><LiveIcon name="file" /><span><strong>Crear práctica</strong><small>Instrucciones y entregas del grupo.</small></span><LiveIcon name="plus" /></button>
-    {state.practices.map((practice) => { const submissions = state.submissions.filter((submission) => submission.practice_id === practice.id); return <section className="studio-prepared-activity studio-practice-card" key={practice.id}>
-      <header><span className="studio-toolbox-icon"><LiveIcon name="file" /></span><strong>{practice.title}</strong><span className="studio-toolbox-chip">{submissions.length} {submissions.length === 1 ? 'entrega' : 'entregas'}</span></header>
-      <p>{practice.instructions}</p>
-      {submissions.length > 0 && <details><summary>Ver entregas</summary>{submissions.map((submission) => <p key={submission.user_id}><strong>{state.members.find((member) => member.user_id === submission.user_id)?.name || 'Participante'}</strong> · {submission.content}</p>)}</details>}
-    </section>; })}
-    <StudioClock />
+    <StudioToolSection id="activities" title="Actividades" icon="users" defaultOpen meta={`${participants} ${participants === 1 ? 'conectado' : 'conectados'}`}>
+      <button className="studio-activity-card" disabled={runtime.busy} onClick={() => onOpenRooms ? onOpenRooms() : setDialog('rooms')}><span className="studio-tool-icon"><LiveIcon name="users" /></span><span><strong>Salas de práctica</strong><small>Prepara actividades y acompaña a tus equipos.</small></span><LiveIcon name="plus" /></button>
+      {state.rooms.length > 0 && <section className="studio-prepared-activity"><div><strong>{state.rooms.length} salas académicas</strong><button className="studio-icon-button" aria-label="Cerrar salas" disabled={runtime.busy} onClick={() => onOpenRooms ? onOpenRooms() : void runtime.send({ type: 'close_rooms' })}><LiveIcon name="close" /></button></div><div className="studio-room-grid">{state.rooms.map((room) => <span key={room.id} title={room.name}>{room.name}<small>{room.user_ids.length} participantes</small></span>)}</div><small>Chat de equipo y actividades. El estado de audio y video se muestra en el panel de salas.</small></section>}
+      <button className="studio-activity-card" onClick={() => setDialog('practice')}><span className="studio-tool-icon"><LiveIcon name="file" /></span><span><strong>Crear práctica</strong><small>Instrucciones y entregas del grupo.</small></span><LiveIcon name="plus" /></button>
+      {state.practices.map((practice) => { const submissions = state.submissions.filter((submission) => submission.practice_id === practice.id); return <section className="studio-prepared-activity studio-practice-card" key={practice.id}>
+        <header><span className="studio-toolbox-icon"><LiveIcon name="file" /></span><strong title={practice.title}>{practice.title}</strong><span className="studio-toolbox-chip">{submissions.length} {submissions.length === 1 ? 'entrega' : 'entregas'}</span></header>
+        <p>{practice.instructions}</p>
+        {submissions.length > 0 && <details><summary>Ver entregas</summary>{submissions.map((submission) => <p key={submission.user_id}><strong>{state.members.find((member) => member.user_id === submission.user_id)?.name || 'Participante'}</strong> · {submission.content}</p>)}</details>}
+      </section>; })}
+    </StudioToolSection>
+    <StudioToolSection id="clock" title="Reloj" icon="clock" meta={<StudioClockStatus />} tone={state.clock?.running ? 'accent' : 'muted'}>
+      <StudioClock />
+    </StudioToolSection>
     <input ref={file} className="studio-sr-only" aria-label="Subir contenido de la sesión" type="file" accept={kind === 'quiz' ? '.json' : '.pdf,.docx,.pptx,.txt,.md,.epub'} multiple={kind === 'file' || kind === 'reading'} onChange={(event) => void selected(Array.from(event.target.files ?? []))} />
-    <section className="studio-toolbox-group" aria-label="Quizzes">
-      <div className="studio-section-caption"><span>QUIZZES</span><span>{state.quizzes.length}</span></div>
+    <StudioToolSection id="quizzes" title="Quizzes" icon="quiz" meta={liveQuiz ? 'En curso' : state.quizzes.length} tone={liveQuiz ? 'accent' : 'muted'}>
       <div className="studio-toolbox-actions"><button onClick={() => setDialog('quiz')}><LiveIcon name="plus" />Crear quiz</button><button disabled={uploading} onClick={() => choose('quiz')}><LiveIcon name="quiz" />Importar JSON</button></div>
-      {state.quizzes.length > 0 && <ul className="studio-toolbox-list">{state.quizzes.map((quiz) => { const live = state.active_quiz_id === quiz.id; const answers = state.answers.filter((answer) => answer.quiz_id === quiz.id).length; return <li key={quiz.id} className={`studio-toolbox-item${live ? ' is-live' : ''}`}>
+      {state.quizzes.length > 0 ? <ul className="studio-toolbox-list">{state.quizzes.map((quiz) => { const live = state.active_quiz_id === quiz.id; const answers = state.answers.filter((answer) => answer.quiz_id === quiz.id).length; return <li key={quiz.id} className={`studio-toolbox-item${live ? ' is-live' : ''}`}>
         <span className="studio-toolbox-icon"><LiveIcon name="quiz" /></span>
         <div><strong title={quiz.question}>{quiz.question}</strong><small><span className="studio-toolbox-chip">{live ? 'En curso' : 'Borrador'}</span>{quiz.options.length} opciones · {answers} {answers === 1 ? 'respuesta' : 'respuestas'}</small></div>
         <button className={live ? 'studio-toolbox-secondary' : 'studio-toolbox-primary'} disabled={runtime.busy} onClick={() => void runtime.send({ type: 'publish_quiz', quiz_id: live ? null : quiz.id })}>{live ? 'Cerrar' : 'Publicar'}</button>
-      </li>; })}</ul>}
-    </section>
-    <section className="studio-toolbox-group studio-resources" aria-label="Material de la sesión">
-      <div className="studio-section-caption"><span>MATERIAL DE LA SESIÓN</span><span>{state.materials.length}</span></div>
+      </li>; })}</ul> : <p className="studio-toolbox-empty">Crea una pregunta o importa un quiz en JSON. No se publica hasta que lo indiques.</p>}
+    </StudioToolSection>
+    <StudioToolSection id="material" title="Material" icon="book" label="Material de la sesión" meta={state.materials.length}>
       <div className="studio-toolbox-actions"><button disabled={uploading} onClick={() => choose('file')}><LiveIcon name="file" />Archivo</button><button disabled={uploading} onClick={() => choose('reading')}><LiveIcon name="book" />Lectura</button></div>
       {state.materials.length > 0 ? <ul className="studio-toolbox-list">{state.materials.map((material) => { const url = runtime.snapshot.asset_urls[material.asset_path]; return <li key={material.id} className="studio-toolbox-item">
         <span className="studio-toolbox-icon"><LiveIcon name={material.kind === 'reading' ? 'book' : 'file'} /></span>
         <div>{url ? <a href={url} target="_blank" rel="noopener noreferrer" title={material.name}>{material.name}</a> : <strong title={material.name}>{material.name}</strong>}<small><span className="studio-toolbox-chip">{material.kind === 'reading' ? 'Lectura' : 'Archivo'}</span>{formatBytes(material.bytes)}</small></div>
         <button className="studio-icon-button" disabled={runtime.busy} aria-label={`Retirar ${material.name}`} onClick={() => void runtime.send({ type: 'remove_material', material_id: material.id })}><LiveIcon name="close" /></button>
       </li>; })}</ul> : <p className="studio-toolbox-empty">Sube archivos o lecturas para compartirlos con tu grupo.</p>}
-    </section><p role="status" className="studio-toolbox-status">{uploading ? 'Subiendo contenido…' : notice}</p>
+    </StudioToolSection>
+    <p role="status" className="studio-toolbox-status">{uploading ? 'Subiendo contenido…' : notice}</p>
   </div>
     {dialog && <StudioDialog title={dialog === 'rooms' ? 'Preparar salas de práctica' : dialog === 'quiz' ? 'Crear quiz' : 'Crear práctica'} onClose={() => setDialog(null)}><form onSubmit={(event) => void create(event)}>
       {dialog === 'rooms' ? <><p>{participants} participantes conectados. La asignación será académica; Zoom administra el audio y video de sus salas.</p><label>Distribuir por<SelectDropdown aria-label="Distribuir por" value={mode} onChange={(next) => setMode(next as typeof mode)} options={[{ value: 'size', label: 'Participantes por sala' }, { value: 'count', label: 'Número de salas' }]} /></label><StudioNumberField label={mode === 'size' ? 'Personas por sala' : 'Número de salas'} value={value} onChange={setValue} min={1} max={50} /></> : dialog === 'practice' ? <><label>Título<input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} /></label><label>Instrucciones<textarea required maxLength={2000} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label></> : <><label>Pregunta<input required maxLength={300} value={question} onChange={(event) => setQuestion(event.target.value)} /></label><fieldset><legend>Selecciona la respuesta correcta</legend>{options.map((option, index) => <label key={index} className="studio-quiz-option"><input type="radio" name="correct" checked={correct === index} onChange={() => setCorrect(index)} aria-label={`Correcta ${index + 1}`} /><input aria-label={`Opción ${index + 1}`} required maxLength={120} value={option} onChange={(event) => setOptions((previous) => previous.map((item, position) => position === index ? event.target.value : item))} /></label>)}</fieldset></>}

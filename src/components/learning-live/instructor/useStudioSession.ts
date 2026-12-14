@@ -30,8 +30,10 @@ export function useStudioSession(reference: LearningLiveSessionReference) {
   const requestOrder = useRef(0);
   const acceptedOrder = useRef(0);
   // La revisión de contenido no cambia al revocar permisos. Ordenar también las respuestas.
-  const accept = useCallback((order: number, result: Awaited<ReturnType<typeof studioOperation>>) => {
-    const denied = !result.success && ['not_ready', 'access_denied'].includes(result.code);
+  // Solo una lectura del aula acredita una revocación: un comando o SofLIA rechazados (400/403 de dominio,
+  // o un Learning que aún no conoce la operación) no son pérdida de acceso y nunca vacían el aula.
+  const accept = useCallback((order: number, result: Awaited<ReturnType<typeof studioOperation>>, authoritative = true) => {
+    const denied = authoritative && !result.success && ['not_ready', 'access_denied'].includes(result.code);
     const downgraded = result.success && result.snapshot && current.current?.can_manage && !result.snapshot.can_manage;
     // Una revocación observada invalida todas las respuestas ya solicitadas, sea cual sea su orden.
     if (denied || downgraded) {
@@ -101,7 +103,8 @@ export function useStudioSession(reference: LearningLiveSessionReference) {
     try {
       const order = ++requestOrder.current;
       const result = await studioCommand({ organization_slug: slug, session_id: session }, current.current.state.revision, command, id);
-      if (generation !== epoch.current || !accept(order, result)) return false;
+      // Un rechazo vuelve a leer el aula; esa lectura decide si el acceso realmente se perdió.
+      if (generation !== epoch.current || !accept(order, result, false)) return false;
       if (!result.success || !result.snapshot) {
         if (result.success || result.code !== 'conflict' || command.type !== 'presence') setError(result.success ? 'Learning no confirmó la acción.' : result.error);
         await refresh(); return false;
@@ -116,8 +119,10 @@ export function useStudioSession(reference: LearningLiveSessionReference) {
     if (!userId) return STUDIO_TUTOR_UNAVAILABLE;
     const order = ++requestOrder.current;
     const result = await studioOperation({ organization_slug: slug, session_id: session }, { type: 'soflia_public', post_id: postId });
-    if (generation !== epoch.current || !accept(order, result) || current.current?.user_id !== userId) return STUDIO_TUTOR_UNAVAILABLE;
-    if (!result.success) return result.error;
+    if (generation !== epoch.current || current.current?.user_id !== userId) return STUDIO_TUTOR_UNAVAILABLE;
+    // SofLIA deshabilitada, sin consentimiento o un Learning anterior responden 4xx: solo es un aviso del chat.
+    if (!result.success) return result.error || STUDIO_TUTOR_UNAVAILABLE;
+    if (!accept(order, result, false)) return STUDIO_TUTOR_UNAVAILABLE;
     const updated = result.snapshot;
     if (!updated || updated.user_id !== userId ||
       !updated.tutor_replies?.some(reply => reply.post_id === postId && reply.user_id === userId)) {

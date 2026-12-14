@@ -1,10 +1,8 @@
 /* Controles del estudio: superficies redondeadas y foco verde sutil del sistema de SofLIA. */
 .studio-dialog { margin: auto; inset: 0; border-radius: 18px; }
 .studio-dialog .studio-primary-button { border-radius: 12px; }
-.studio-resource-actions button { border-style: solid; border-radius: 10px; }
 .studio-small-tabs { border-radius: 10px; }
 .studio-small-tabs button { border-radius: 7px; }
-.studio-activity-card { border-radius: 12px; }
 .studio-field-label { margin: 15px 0; font-size: 13px; }
 .studio-field-label > span { display: block; margin-bottom: 7px; }
 .studio-number-field { display: flex; align-items: center; gap: 3px; height: 38px; padding: 3px; border: 1px solid var(--color-border-val); border-radius: 12px; background: var(--color-surface-2-val); transition: border-color .15s, box-shadow .15s; }
@@ -30,12 +28,6 @@
 .studio-moderation input[type='checkbox']:checked::before { transform: translateX(12px); background: var(--color-on-accent-val); }
 .studio-dialog .studio-quiz-option input[type='radio'] { appearance: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--color-border-val); border-radius: 50%; background: var(--color-surface-2-val); cursor: pointer; flex-shrink: 0; margin: 0; }
 .studio-dialog .studio-quiz-option input[type='radio']:checked::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent-val); }
-.studio-quiz-material { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 0 12px; border-bottom: 1px solid var(--studio-border); margin-bottom: 4px; }
-.studio-quiz-material > span { display: flex; align-items: center; gap: 6px; width: 100%; color: var(--studio-muted); margin-bottom: 3px; }
-.studio-quiz-material strong { font-size: 11px; font-weight: 500; }
-.studio-quiz-material svg { width: 13px; height: 13px; }
-.studio-quiz-material button { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1; font-size: 12px; padding: 7px 8px; border: 1px solid var(--studio-border); border-radius: 10px; background: var(--studio-inset); color: var(--studio-muted); }
-.studio-quiz-material button:hover { color: var(--color-text-main); border-color: color-mix(in srgb, var(--studio-accent) 40%, var(--studio-border)); background: color-mix(in srgb, var(--studio-accent) 4%, var(--studio-inset)); }
 @container instructor-studio (max-width: 500px) {
   .studio-media-dock button > span { display: none; }
   .studio-media-dock button:not(.studio-device-chevron) { min-width: 40px; padding: 6px 10px; }

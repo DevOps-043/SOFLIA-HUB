@@ -1,0 +1,19 @@
+/* Aviso de audio y video de la sala: compacto, dentro del diseño y descartable. */
+.room-audio-banner { display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px 10px 12px; border: 1px solid color-mix(in srgb, var(--studio-accent, var(--color-accent-val)) 30%, var(--studio-border, var(--color-border-val))); border-radius: 10px; background: color-mix(in srgb, var(--studio-accent, var(--color-accent-val)) 7%, var(--studio-surface, var(--color-card-val))); color: var(--color-text-main); font-size: 12px; line-height: 1.45; box-sizing: border-box; min-width: 0; }
+.room-audio-banner p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.room-audio-banner-icon { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px; color: var(--studio-accent, var(--color-accent-val)); background: color-mix(in srgb, var(--studio-accent, var(--color-accent-val)) 12%, transparent); }
+.room-audio-banner-icon svg { width: 15px; height: 15px; }
+.room-audio-banner-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.room-audio-banner-retry { padding: 6px 10px; border: 1px solid var(--studio-border, var(--color-border-val)); border-radius: 8px; background: var(--studio-surface, var(--color-card-val)); color: inherit; font: inherit; font-size: 11px; font-weight: 550; white-space: nowrap; cursor: pointer; }
+.room-audio-banner-retry:hover { border-color: color-mix(in srgb, var(--studio-accent, var(--color-accent-val)) 45%, var(--studio-border, var(--color-border-val))); }
+.room-audio-banner-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--studio-muted, var(--color-text-secondary-val)); cursor: pointer; }
+.room-audio-banner-close:hover { background: color-mix(in srgb, var(--color-text-main) 8%, transparent); }
+.room-audio-banner-close svg { width: 14px; height: 14px; }
+.room-audio-banner button:focus-visible { outline: 2px solid var(--studio-accent, var(--color-accent-val)); outline-offset: 2px; }
+/* En el escenario flota arriba, sobre la galería o la llamada, sin desplazar el diseño. */
+.room-audio-banner.is-overlay { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 4; max-width: 720px; margin: 0 auto; box-shadow: 0 6px 20px color-mix(in srgb, var(--color-text-main) 14%, transparent); }
+.room-audio-banner.is-inline { margin: 10px 0; }
+@media (max-width: 640px) {
+  .room-audio-banner { flex-wrap: wrap; }
+  .room-audio-banner-actions { width: 100%; justify-content: flex-end; }
+}

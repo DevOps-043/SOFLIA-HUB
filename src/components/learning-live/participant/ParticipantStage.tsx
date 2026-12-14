@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { StudioReactions } from '../StudioReactions';
 import { LiveIcon } from '../LiveIcon';
 import { StudioSceneCanvas } from '../instructor/StudioSceneCanvas';
 import { useStudioRuntime } from '../instructor/StudioRuntimeContext';
 import { useStudioMediaRuntime } from '../instructor/StudioMediaContext';
 import { RoomGalleryFallback } from '../rooms/RoomGalleryFallback';
+import { RoomAudioBanner } from '../rooms/RoomAudioBanner';
 import './participant-stage-pip.css';
 
 export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?: boolean } = {}) {
@@ -18,7 +19,8 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
   useEffect(()=>{ if(media.zoomConnected) setCallView?.(peopleView?'gallery':'combined'); },[peopleView,media.zoomConnected,setCallView]);
   const scene=snapshot.state.scenes.find(item=>item.id===snapshot.state.active_scene_id);
   const caption=media.caption;
-  const roomReady = !!roomId && media.zoomConnected && media.callVisual?.roomId === roomId;
+  // Si la sala no tiene audio y video propio, se ve y escucha la llamada del grupo principal.
+  const roomReady = !!roomId && media.zoomConnected && (media.callVisual?.roomId === roomId || (!!media.roomMainFallback && media.callVisual?.roomId === null));
   const stageVisible = roomId ? roomReady : !media.callVisual?.roomId;
   const showCall = !!media.zoomStage && stageVisible;
   const visual = media.callVisual;
@@ -27,6 +29,8 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
   const showScene = !roomId && showFallback && !!scene;
   // Con la lámina en pantalla, las cámaras de la llamada se muestran en una ventana pequeña.
   const cameraPip = showScene && showCall && media.zoomConnected && !peopleView && !!visual?.cameras;
+  // La ventana crece como tira: una ficha por cámara (incluida la propia), hasta 3.
+  const pipTiles = Math.min(3, Math.max(1, visual?.tiles ?? 1));
   const sharing = media.zoomConnected && showCall && visual?.remoteShare && !peopleView;
   const stats = media.shareStats;
   const receivedStats = stats && !stats.encoding && stats.width ? `${stats.width}×${stats.height} · ${Math.round(stats.fps)} fps` : '';
@@ -51,7 +55,7 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
   }
   return <section ref={root} className={roomId ? 'participant-stage room-gallery-stage' : 'participant-stage'} aria-label={roomId ? 'Galería de la sala' : 'Escenario de la clase'} hidden={hidden} data-tutor-stage="">
     <div className="participant-stage-content">
-      <div className="participant-embedded-call" data-pip={cameraPip || undefined} hidden={!showCall}>{media.zoomStage}</div>
+      <div className="participant-embedded-call" data-pip={cameraPip || undefined} style={cameraPip ? { '--pip-tiles': pipTiles } as CSSProperties : undefined} hidden={!showCall}>{media.zoomStage}</div>
       {roomId && !roomReady && <RoomGalleryFallback roomId={roomId} />}
       {!roomId && showFallback && <div className="participant-stage-fallback">
         {scene ? <StudioSceneCanvas key={scene.id} scene={{ ...scene, assetUrl: scene.asset_path ? snapshot.asset_urls[scene.asset_path] : undefined }} /> :
@@ -68,6 +72,7 @@ export function ParticipantStage({ roomId, hidden }: { roomId?: string; hidden?:
       <button type="button" className="participant-stage-listen" onClick={media.listenZoom}>
         <LiveIcon name="volume"/> Escuchar la clase
       </button>}
+    <RoomAudioBanner variant="overlay"/>
     <StudioReactions/>
     {stageVisible&&media.callControls?.captionsEnabled&&caption&&<div className="participant-caption" key={caption.text+caption.speaker} role="status"><strong>{caption.speaker}</strong><span>{caption.text}</span></div>}
     <div className="participant-stage-bar" role="group" aria-label="Controles de la transmisión">

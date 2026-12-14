@@ -1,46 +1,65 @@
-.studio-preparation { min-width: 0; margin-bottom: 20px; color: var(--color-text-main); }
-.studio-preparation-heading { display: flex; align-items: center; gap: 9px; }
-.studio-preparation-heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
-.studio-preparation-heading p, .studio-preparation-hint { margin: 4px 0 10px; color: var(--studio-muted); font-size: 11px; line-height: 1.6; }
-.studio-preparation-heading p { margin: 3px 0 0; }
-.studio-preparation-revision { margin: 10px 0 12px; padding: 7px 9px; border-radius: 6px; background: var(--studio-inset); color: var(--studio-muted); overflow-wrap: anywhere; font-size: 10px; }
-.studio-preparation-outline, .studio-preparation-document { margin-bottom: 7px; border: 1px solid var(--studio-border); border-radius: 9px; background: var(--studio-surface); }
-.studio-preparation summary { cursor: pointer; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
-.studio-preparation-outline > summary, .studio-preparation-document > summary { display: flex; gap: 8px; align-items: center; padding: 11px 10px; list-style: none; }
+/* Preparación del instructor: conducción (teleprompter, plan y notas) y documentos en filas compactas. */
+.studio-preparation { display: flex; flex-direction: column; min-width: 0; color: var(--color-text-main); }
+.studio-preparation-hint { margin: 0 0 6px; color: var(--studio-muted); font-size: 11px; line-height: 1.5; }
+.studio-preparation summary { cursor: pointer; list-style: none; overflow-wrap: anywhere; font-size: 12px; line-height: 1.4; }
 .studio-preparation summary::-webkit-details-marker { display: none; }
-.studio-preparation-outline > summary:hover, .studio-preparation-document > summary:hover { background: var(--studio-inset); border-radius: 9px; }
-.studio-preparation summary:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; border-radius: 7px; }
+.studio-preparation summary:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; border-radius: 8px; }
 .studio-preparation summary > svg, .studio-preparation summary > span > svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--studio-muted); }
-.studio-preparation-outline > summary > span { display: inline-flex; align-items: center; gap: 7px; }
-.studio-preparation-chevron { margin-left: auto; }
+.studio-preparation-chevron { margin-left: auto; transition: transform .15s; }
 .studio-preparation details[open] > summary > .studio-preparation-chevron { transform: rotate(180deg); }
-.studio-preparation ol { margin: 0; padding: 0 12px 10px 30px; }
-.studio-preparation li { padding: 7px 0; font-size: 12px; }
-.studio-preparation li + li { border-top: 1px solid var(--studio-border); }
-.studio-preparation p, .studio-preparation li li { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.7; }
-.studio-preparation li p { margin: 8px 0; }
-.studio-preparation li ul { padding-left: 16px; }
-.studio-preparation-notes { padding: 0 12px 12px; }
-.studio-preparation-notes h4 { margin: 12px 0 4px; font-size: 12px; }
-.studio-preparation-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 18px; }
-.studio-preparation-caption h4 { margin: 0; font-size: 12px; }
-.studio-preparation-caption > span { font-size: 10px; color: var(--studio-muted); }
-.studio-preparation-document > summary > span { min-width: 0; flex: 1; }
-.studio-preparation-document summary small { display: block; margin-top: 3px; font-size: 10px; color: var(--studio-muted); }
-.studio-preparation-document-body { padding: 0 10px 10px; }
-.studio-preparation-audience { padding: 10px; border: 1px solid var(--studio-border); background: var(--studio-inset); border-radius: 7px; margin-bottom: 8px; }
-.studio-preparation-audience h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 11px; color: var(--studio-muted); }
+
+/* Plan y notas: filas desplegables sin tarjetas anidadas. */
+.studio-preparation-outline > summary, .studio-document > summary { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 6px 6px 8px; border-radius: 8px; }
+.studio-preparation-outline > summary:hover, .studio-document > summary:hover,
+.studio-preparation-outline[open] > summary, .studio-document[open] > summary { background: var(--studio-inset); }
+.studio-preparation-outline > summary > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; }
+.studio-preparation-outline > ol { margin: 4px 0 6px; padding: 0 8px 0 28px; }
+.studio-preparation-outline > ol > li { padding: 6px 0; font-size: 12px; }
+.studio-preparation-outline > ol > li + li { border-top: 1px solid var(--studio-border); }
+.studio-preparation p, .studio-preparation li li { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.6; }
+.studio-preparation li p { margin: 6px 0; color: color-mix(in srgb, var(--color-text-main) 85%, var(--studio-muted)); }
+.studio-preparation li ul { margin: 4px 0; padding-left: 16px; }
+.studio-preparation-notes { padding: 6px 8px 8px; }
+.studio-preparation-notes h4 { margin: 10px 0 2px; font-size: 12px; font-weight: 600; }
+.studio-preparation-notes p { margin: 0; }
+
+/* Documentos: fila de altura fija con icono, título truncado y chip de estado. */
+.studio-document-list { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.studio-document { min-width: 0; border-radius: 8px; }
+.studio-document > summary { min-height: 34px; }
+.studio-document-icon { color: var(--studio-muted); }
+.studio-preparation .studio-document.is-shared .studio-document-icon { color: var(--studio-accent); }
+.studio-document-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.studio-chip { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border: 1px solid var(--studio-border); border-radius: 999px; font-size: 10px; font-weight: 550; line-height: 1; white-space: nowrap; color: var(--studio-muted); background: transparent; }
+.studio-chip.is-neutral { color: var(--color-text-main); background: var(--studio-inset); }
+.studio-chip.is-accent { color: var(--studio-accent); border-color: color-mix(in srgb, var(--studio-accent) 30%, transparent); background: color-mix(in srgb, var(--studio-accent) 10%, transparent); }
+.studio-document-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px 4px 10px 8px; }
+.studio-document-body > p { margin: 0; color: var(--studio-muted); }
+.studio-document-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.studio-document-actions small { min-width: 0; color: var(--studio-muted); font-size: 11px; line-height: 1.4; }
+.instructor-studio .studio-document-share { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 1px solid var(--studio-border); border-radius: 8px; color: var(--studio-accent); font-size: 11px; font-weight: 600; transition: border-color .15s, background .15s; }
+.instructor-studio .studio-document-share:hover:not(:disabled) { border-color: color-mix(in srgb, var(--studio-accent) 45%, var(--studio-border)); background: color-mix(in srgb, var(--studio-accent) 6%, transparent); }
+.instructor-studio .studio-document.is-shared .studio-document-share { color: var(--color-text-main); }
+.studio-document-share svg { width: 13px; height: 13px; flex-shrink: 0; }
+.studio-preparation-audience { min-width: 0; padding: 8px 10px; border: 1px solid var(--studio-border); border-radius: 8px; }
+.studio-preparation-audience.is-private { border-style: dashed; background: var(--studio-inset); }
+.studio-preparation-audience h5 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--studio-muted); }
 .studio-preparation-audience h5 svg { width: 13px; height: 13px; }
-.studio-preparation-audience.is-private { border-style: dashed; }
-.studio-preparation-audience h6 { margin: 8px 0 3px; font-size: 12px; font-weight: 600; }
-.studio-preparation-audience p { margin: 0 0 8px; }
-.instructor-studio .studio-preparation-publish { display: flex; justify-content: center; align-items: center; gap: 7px; width: 100%; padding: 10px; border: 1px solid var(--studio-border); border-radius: 7px; background: var(--studio-inset); font-size: 11px; }
-.studio-preparation-publish svg { width: 14px; height: 14px; flex-shrink: 0; }
-.instructor-studio .studio-preparation-publish:hover:not(:disabled) { border-color: var(--studio-accent); }
+.studio-preparation-audience h6 { margin: 8px 0 2px; font-size: 12px; font-weight: 600; }
+.studio-preparation-audience p { margin: 0 0 4px; }
 
 /* Acceso al teleprompter flotante (guion privado del instructor). */
-.studio-teleprompter-launch { display: grid; gap: 6px; margin: 0 0 14px; padding: 10px; border: 1px solid var(--studio-border); border-radius: 10px; background: var(--studio-inset); }
-.studio-teleprompter-launch button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--studio-accent); border-radius: 8px; color: var(--studio-accent); background: transparent; font-size: 12px; font-weight: 650; cursor: pointer; }
-.studio-teleprompter-launch button[aria-pressed="true"] { color: var(--studio-surface); background: var(--studio-accent); }
+.studio-teleprompter-launch { display: grid; gap: 4px; min-width: 0; }
+.instructor-studio .studio-teleprompter-launch button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--studio-accent) 55%, var(--studio-border)) !important; border-radius: 8px; color: var(--studio-accent); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s; }
+.instructor-studio .studio-teleprompter-launch button:hover { background: color-mix(in srgb, var(--studio-accent) 6%, transparent); }
+.studio-teleprompter-launch button svg { width: 14px; height: 14px; }
+.instructor-studio .studio-teleprompter-launch button[aria-pressed="true"] { color: var(--color-on-accent-val, var(--studio-surface)); background: var(--studio-accent); }
 .studio-teleprompter-launch span { color: var(--studio-muted); font-size: 10.5px; line-height: 1.45; }
 .studio-teleprompter-launch p { margin: 0; color: var(--color-danger); font-size: 11px; }
+
+/* Aviso de preparación ausente o sin comprobar; el acuse normal no se muestra. */
+.studio-preparation-alert { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 6px 8px; margin: 6px 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--color-danger) 35%, var(--studio-border)); border-radius: 10px; }
+.studio-preparation-alert > svg { width: 14px; height: 14px; margin-top: 2px; color: var(--color-danger); }
+.studio-preparation-alert p { margin: 0; font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.instructor-studio .studio-preparation-alert button { grid-column: 2; justify-self: start; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 1px solid var(--studio-border); border-radius: 8px; font-size: 11px; font-weight: 600; }
+.studio-preparation-alert button svg { width: 12px; height: 12px; }

@@ -10,9 +10,15 @@ html,body,#meeting{margin:0;width:100%;min-height:100%;background:#10161c;color:
 .participant-presentation:not(.has-remote-share):not(.room-presentation) .video-tile{min-height:0;height:100%;aspect-ratio:auto}
 .participant-presentation .video-share{width:100%;height:100%;min-height:0}
 .participant-presentation .video-share video-player{width:100%;height:100%}
-.participant-presentation.has-remote-share:not(.room-presentation) .video-grid{align-self:end;justify-self:end;z-index:1;width:clamp(120px,18%,240px);height:auto;margin:0 12px 12px 0;display:block;padding:0;overflow:hidden;border-radius:8px;box-shadow:0 4px 16px #0009}
+/* Con pantalla compartida, las cámaras forman una tira de hasta 3 fichas (la propia primero) en la esquina. */
+.participant-presentation.has-remote-share:not(.room-presentation) .video-grid{align-self:end;justify-self:end;z-index:1;width:auto;max-width:calc(100% - 24px);height:auto;margin:0 12px 12px 0;display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:clamp(120px,18vw,240px);grid-auto-rows:auto;gap:6px;padding:0;overflow:hidden;border-radius:8px}
+.participant-presentation.has-remote-share:not(.room-presentation) .video-tile{box-shadow:0 4px 16px #0009}
 .participant-presentation.has-remote-share:not(.room-presentation) .video-tile{min-height:0;height:auto;aspect-ratio:16/9}
-.participant-presentation.has-remote-share:not(.room-presentation) .video-tile:not(:first-child){display:none}
+.participant-presentation.has-remote-share:not(.room-presentation) .video-tile:nth-child(n+4){display:none}
+/* Ventana pequeña sobre la lámina (altura reducida): tira horizontal de hasta 3 cámaras. */
+@media (max-height:260px){.participant-presentation:not(.has-remote-share):not(.room-presentation):not([data-view="gallery"]) .video-grid{grid-template-columns:none;grid-template-rows:minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:0}.participant-presentation:not(.has-remote-share):not(.room-presentation):not([data-view="gallery"]) .video-tile:nth-child(n+4){display:none}.participant-presentation .video-tile span{font-size:11px;padding:2px 4px;max-width:90%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
+/* Ficha sin video: inicial centrada y nombre. */
+.participant-presentation .video-tile{display:grid;place-items:center}
 .instructor-video-document,.instructor-video-document body,.instructor-video-document #meeting{background:transparent;height:100%;min-height:0;overflow:hidden}
 .instructor-video-document #status{display:none}
 .instructor-presentation .video-grid{height:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));grid-auto-rows:minmax(0,1fr);gap:4px}

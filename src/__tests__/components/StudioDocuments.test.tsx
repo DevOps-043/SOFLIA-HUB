@@ -47,7 +47,7 @@ describe('documentos de sesión en Hub',()=>{
     value.busy=true;
     value.snapshot.published_documents=[{id:'document',kind:'assessment',title:'Instrumento',sections:[{heading:'Consigna',body:'Contenido público'}]}];
     render(<StudioRuntimeContext.Provider value={value}><StudioConductionPanel /></StudioRuntimeContext.Provider>);
-    expect(screen.getByText('Compartido con el grupo')).toBeInTheDocument();
+    expect(screen.getByText('Compartido')).toHaveAttribute('title', 'Compartido con el grupo');
     expect(screen.getByRole('button',{name:'Retirar del grupo · Instrumento'})).toBeDisabled();
   });
   it('explica un documento no aplicable sin ofrecer publicarlo',()=>{

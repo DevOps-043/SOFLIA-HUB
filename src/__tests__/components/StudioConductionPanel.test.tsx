@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StudioConductionPanel } from '../../components/learning-live/instructor/StudioConductionPanel';
 import { StudioRuntimeContext, type StudioRuntime } from '../../components/learning-live/instructor/StudioRuntimeContext';
 import { emptyStudioState } from '../../shared/live-studio-domain';
@@ -18,11 +18,15 @@ function runtime(canManage: boolean): StudioRuntime {
   };
 }
 describe('preparación privada del instructor', () => {
-  it('presenta revisión, bloques y notas fuera del escenario', () => {
+  beforeEach(() => window.localStorage.clear());
+  it('presenta bloques y notas fuera del escenario sin el resumen de preparación ni la revisión', () => {
     render(<StudioRuntimeContext.Provider value={runtime(true)}><StudioConductionPanel /></StudioRuntimeContext.Provider>);
     expect(screen.getByRole('region', { name: 'Preparación del instructor' })).toHaveTextContent('Aplicar · 60 min');
-    expect(screen.getByText('Revisión engine:curso:sesion:4')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Conducción/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Plan de sesión · 60 min/)).toBeInTheDocument();
     expect(screen.getByText('Nota reservada del ponente')).toBeInTheDocument();
+    expect(screen.queryByText(/Revisión engine/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Preparación de la sesión' })).not.toBeInTheDocument();
   });
   it('oculta el panel al alumno incluso ante una respuesta con notas', () => {
     const { container } = render(<StudioRuntimeContext.Provider value={runtime(false)}><StudioConductionPanel /></StudioRuntimeContext.Provider>);

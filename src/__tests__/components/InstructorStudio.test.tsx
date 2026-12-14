@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InstructorStudio } from '../../components/learning-live/instructor/InstructorStudio';
 import { StudioClock } from '../../components/learning-live/instructor/StudioClock';
 import type { StudioExamples } from '../../components/learning-live/instructor/studio-types';
@@ -9,6 +9,7 @@ beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
 });
+beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.useRealTimers());
 const examples: StudioExamples = { participants: 10, resources: [], messages: [
   { id: '1', authorId: 'a', author: 'Ana', role: 'participant', text: '¿Cómo empiezo?', question: 'Cómo empezar', time: '12:01' },
@@ -91,7 +92,9 @@ describe('diseño del estudio del instructor', () => {
   });
   it('valida opciones únicas del quiz y selecciona material sin subirlo', () => {
     openStudio();
-    fireEvent.click(within(screen.getByRole('region', { name: 'Material de la sesión' })).getByRole('button', { name: 'Crear quiz' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Quizzes/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Material/ }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Quizzes' })).getByRole('button', { name: 'Crear quiz' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Tu pregunta' }), { target: { value: '¿Qué aprendiste?' } });
     for (const index of [1, 2, 3]) fireEvent.change(screen.getByRole('textbox', { name: `Opción ${index}` }), { target: { value: 'Igual' } });
     fireEvent.click(screen.getByRole('button', { name: 'Preparar quiz' }));
@@ -101,7 +104,7 @@ describe('diseño del estudio del instructor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preparar quiz' }));
     expect(screen.getByLabelText('Quiz preparado')).toHaveTextContent('¿Qué aprendiste?');
     fireEvent.change(screen.getByLabelText('Elegir material local'), { target: { files: [new File(['lectura'], 'Guía.pdf', { type: 'application/pdf' })] } });
-    expect(screen.getByText('Guía.pdf')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Material de la sesión' })).getByText('Guía.pdf')).toBeVisible();
     expect(screen.getByText('Material añadido al diseño. No se ha subido.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Subir quiz' }));
     fireEvent.change(screen.getByLabelText('Elegir material local'), { target: { files: [new File(['{}'], 'Evaluación.json', { type: 'application/json' })] } });

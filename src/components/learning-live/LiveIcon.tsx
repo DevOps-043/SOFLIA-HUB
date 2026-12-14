@@ -41,6 +41,7 @@ const paths = {
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
   expand: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,
   note: <><path d="M5 3h10l4 4v14H5V3Z" /><path d="M15 3v4h4M8 12h8M8 16h5" /></>,
+  dock: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 15h18M7 18h3" /></>,
 };
 export type LiveIconName = keyof typeof paths;
 export function LiveIcon({ name, className, style }: { name: LiveIconName; className?: string; style?: CSSProperties }) {

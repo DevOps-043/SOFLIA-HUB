@@ -4,6 +4,16 @@ import { StudioNumberField } from './StudioNumberField';
 import { LiveIcon } from '../LiveIcon';
 import { formatClock, readAlarmPreference, useClockAlarm, useStudioClockTime, writeAlarmPreference } from '../useStudioClock';
 
+/** Resumen para el encabezado plegable del reloj; se actualiza sin redibujar la caja completa. */
+export function StudioClockStatus() {
+  const runtime = useStudioRuntime()!;
+  const clock = runtime.snapshot.state.clock;
+  const { seconds, finished } = useStudioClockTime(clock, runtime.snapshot.server_time);
+  if (!clock) return <span className="studio-clock-status">Sin iniciar</span>;
+  if (finished) return <span className="studio-clock-status is-finished">Terminado</span>;
+  return <span className="studio-clock-status">{formatClock(seconds)}{clock.running ? '' : ' · en pausa'}</span>;
+}
+
 export function StudioLiveClock({ compact = false }: { compact?: boolean }) {
   const runtime = useStudioRuntime()!;
   const clock = runtime.snapshot.state.clock;

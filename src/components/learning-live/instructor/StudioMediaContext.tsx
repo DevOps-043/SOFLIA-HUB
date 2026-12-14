@@ -14,6 +14,10 @@ export type StudioMediaRuntime = ReturnType<typeof useStudioMedia> & {
   roomNotice?: string;
   /** Reintenta solo el cambio audiovisual hacia la sala académica vigente. */
   retryRoomAudio?: () => void;
+  /** Oculta el aviso; la sala sigue sin audio y video propio hasta que la llamada la confirme. */
+  dismissRoomNotice?: () => void;
+  /** La sala académica no tiene audio y video: el escenario muestra la llamada del grupo principal. */
+  roomMainFallback?: boolean;
   roomsStatus?: StudioRoomsStatus | null;
   zoomConnected: boolean;
   zoomPending: boolean;

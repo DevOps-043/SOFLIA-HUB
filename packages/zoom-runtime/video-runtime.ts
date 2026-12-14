@@ -64,6 +64,8 @@ export function start(initial: MessageEvent) {
   }
   async function checked(result: unknown) { const value = await result; if (value && typeof value === 'object' && ('type' in value || value instanceof Error)) throw new Error('Video SDK rechazó la acción.'); }
   const roomFailure = (error: unknown) => (error instanceof RoomSyncError ? error.detail : 'La llamada no confirmó el cambio de sala.').slice(0, 240);
+  /** El panel decide con el código si silencia (sala inminente) o deja el audio del grupo principal. */
+  const roomCode = (error: unknown) => error instanceof RoomSyncError ? error.code : 'error';
   /** Cerrar y reabrir salas depende de eventos del SDK; un sondeo acotado evita esperar para siempre. */
   const ROOM_RETRY_MS = 1500, ROOM_RETRY_LIMIT = 10;
   let roomRetry: ReturnType<typeof setTimeout> | undefined, roomRetries = 0;
@@ -81,7 +83,9 @@ export function start(initial: MessageEvent) {
   function publishRooms(result: Awaited<ReturnType<typeof syncRooms>>) {
     emit('rooms-status', result);
     clearTimeout(roomRetry);
-    if (result.status !== 'waiting' || result.missing) { roomRetries = 0; return; }
+    // Espera sin ausentes o «no disponible» por anfitrión o cuenta: el estado del SDK puede llegar después de conectar.
+    const recheck = result.status === 'waiting' ? !result.missing : result.status === 'unavailable' && !result.reason;
+    if (!recheck) { roomRetries = 0; return; }
     if (roomRetries >= ROOM_RETRY_LIMIT) return;
     roomRetries++;
     roomRetry = setTimeout(() => { if (roomPlanReceived) roomAction(async () => publishRooms(await syncRooms())); }, ROOM_RETRY_MS);
@@ -160,9 +164,8 @@ export function start(initial: MessageEvent) {
   const currentSubsession = () => client.getSubsessionClient().getCurrentSubsession();
   const currentRoom = () => switchingRoom ? undefined : roomVideoContext(currentSubsession());
   function reportVisual() {
-    // La cámara propia del participante no reclama el escenario: solo cuentan las de los demás.
-    const own = participant ? client.getCurrentUserInfo()?.userId : undefined;
-    emit('visual', { cameras: [...videos.keys()].some(id => id !== own), remoteShare: !!remoteShare, roomId: publishedRoom });
+    // La cámara propia cuenta: el escenario del participante la muestra en la ventana pequeña sobre la lámina.
+    emit('visual', { cameras: videos.size > 0, remoteShare: !!remoteShare, roomId: publishedRoom, ...(participant ? { tiles: grid.childElementCount } : {}) });
   }
   async function stopShare() {
     if (shared) sharing.stop();
@@ -218,14 +221,18 @@ export function start(initial: MessageEvent) {
       }
       if (scope === undefined || disposed || scope !== currentRoom()) return;
       root.classList.toggle('room-presentation', !!scope);
-      const self = client.getCurrentUserInfo()?.userId;
+      const current = client.getCurrentUserInfo(), self = current?.userId;
+      // El SDK no emite peer-video-state-change para la cámara propia: su estado sale del usuario actual.
+      const videoOn = (user: { userId: number; bVideoOn?: boolean }) => user.userId === self ? !!current?.bVideoOn : !!user.bVideoOn;
       const users = [...new Map(client.getAllUser().map(user => [user.userId, user])).values()];
       const residents = scope && client.getSubsessionClient().getSubsessionList().find(room => room.subsessionId === subsession.subsessionId);
       const joinedGuids = new Set(residents ? residents.userList.flatMap(user => user.isInSubsession && user.userGuid ? [user.userGuid] : []) : []);
       // La galería muestra a todas las personas de la sesión principal, también sin cámara.
       const gallery = root.dataset.view === 'gallery', roster = !!scope || gallery;
-      const candidates = scope ? peopleInVideoRoom(users, subsession.subsessionId, self, joinedGuids) : users.filter(user => !user.subsessionId && (gallery || user.bVideoOn));
-      candidates.sort((a, b) => Number(b.isHost) - Number(a.isHost) || Number(b.bVideoOn) - Number(a.bVideoOn) || a.userId - b.userId);
+      const candidates = scope ? peopleInVideoRoom(users, subsession.subsessionId, self, joinedGuids) : users.filter(user => !user.subsessionId && (gallery || videoOn(user)));
+      // En el escenario del participante su propia vista va primero para quedar siempre visible en la tira.
+      const selfFirst = participant && !roster;
+      candidates.sort((a, b) => (selfFirst ? Number(b.userId === self) - Number(a.userId === self) : 0) || Number(b.isHost) - Number(a.isHost) || Number(videoOn(b)) - Number(videoOn(a)) || a.userId - b.userId);
       const selection = roomVideoPage(candidates, roster ? page : 0);
       page = selection.page;
       const visible = selection.people;
@@ -235,7 +242,7 @@ export function start(initial: MessageEvent) {
       } else paging.remove();
       previous.disabled = page === 0; next.disabled = page + 1 >= selection.pages;
       pageLabel.textContent = `Página ${page + 1} de ${selection.pages}`;
-      const cameraIds = new Set(visible.filter(user => user.bVideoOn).map(user => user.userId));
+      const cameraIds = new Set(visible.filter(videoOn).map(user => user.userId));
       for (const [id, player] of videos) {
         if (cameraIds.has(id)) continue;
         player.remove(); videos.delete(id);
@@ -244,7 +251,7 @@ export function start(initial: MessageEvent) {
       let position = 0;
       for (const user of visible) {
         if (disposed || scope !== currentRoom()) return;
-        if (videos.has(user.userId) || !user.bVideoOn) continue;
+        if (videos.has(user.userId) || !videoOn(user)) continue;
         try {
           const player = await stream.attachVideo(user.userId, VideoQuality.Video_360P);
           if (!(player instanceof HTMLElement)) continue;
@@ -261,8 +268,9 @@ export function start(initial: MessageEvent) {
         tile.dataset.userId = id; tile.className = 'video-tile';
         const player = videos.get(user.userId);
         const person = document.createElement('span'); person.className = 'video-tile-name';
-        person.textContent = `${user.displayName}${roster && user.userId === self ? ' (tú)' : ''}${roster && user.muted ? ' · Silenciado' : ''}`;
-        if (!player && roster) {
+        person.textContent = `${user.displayName}${(roster || participant) && user.userId === self ? ' (tú)' : ''}${roster && user.muted ? ' · Silenciado' : ''}`;
+        // Sin video dibujable (cámara apagada o que no cargó) se muestra inicial y nombre, nunca un recuadro negro.
+        if (!player) {
           const initial = document.createElement('div'); initial.className = 'video-tile-initial';
           initial.textContent = user.displayName.slice(0, 1).toLocaleUpperCase(); initial.setAttribute('aria-hidden', 'true');
           tile.replaceChildren(initial, person);
@@ -313,7 +321,9 @@ export function start(initial: MessageEvent) {
     else if (type === 'toggle-mic') action(toggleMicrophone);
     else if (type === 'toggle-camera') action(async () => {
       if (camera) await checked(stream.stopVideo());
-      else await checked(stream.startVideo(devices.videoOptions()));
+      // La vista propia del participante se ve en espejo (solo localmente, como en Zoom).
+      else await checked(stream.startVideo({ ...devices.videoOptions(), ...(participant ? { mirrored: true } : {}) }));
+      render();
     });
     else if (type === 'get-devices') action(async()=>{reportDevices();});
     // Las señales no esperan la cola de medios: una mano no debe aguardar al micrófono.
@@ -331,8 +341,8 @@ export function start(initial: MessageEvent) {
     else if(type==='visit-room'){
       const room=detail?.room_id,request=detail?.request_id;
       if(typeof request!=='string'||!/^[-a-f0-9]{36}$/.test(request))return;
-      if(room!==null&&(typeof room!=='string'||!/^[-a-f0-9]{36}$/.test(room))){emit('room-error',{request_id:request,detail:'Sala inválida.'});return;}
-      if(!joined||disposed){emit('room-error',{request_id:request,detail:'La llamada todavía no está conectada.'});return;}
+      if(room!==null&&(typeof room!=='string'||!/^[-a-f0-9]{36}$/.test(room))){emit('room-error',{request_id:request,detail:'Sala inválida.',code:'error'});return;}
+      if(!joined||disposed){emit('room-error',{request_id:request,detail:'La llamada todavía no está conectada.',code:'error'});return;}
       roomAction(async()=>{
         desiredRoom=room;
         // Una visita fallida responde de inmediato con su motivo; no deja esperar al panel.
@@ -341,7 +351,7 @@ export function start(initial: MessageEvent) {
           // Mientras espera la sala elegida no se queda en el audio de otro equipo.
           const active=roomVideoContext(currentSubsession());
           if(room!==null&&active&&active!==room){try{await rooms.visit(null);render();}catch{/* Mejor esfuerzo: el motivo original es el que importa. */}}
-          emit('room-error',{request_id:request,detail:roomFailure(error)});return;
+          emit('room-error',{request_id:request,detail:roomFailure(error),code:roomCode(error)});return;
         }
         render();emit('room-joined',{room_id:room,request_id:request});
       });
@@ -373,6 +383,7 @@ export function start(initial: MessageEvent) {
   for(const name of ['subsession-invite-to-join','subsession-state-change'] as const)client.on(name,()=>{
     if(desiredRoom&&!disposed&&joined)roomAction(joinDesiredRoom);
   });
+  client.on('video-capturing-change', () => { if (joined && !disposed) render(); });
   client.on('device-change',()=>{if(joined&&!disposed)reportDevices();});
   client.on('auto-play-audio-failed', () => {
     if (!participant || audio || disposed || !joined) return;

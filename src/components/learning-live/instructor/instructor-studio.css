@@ -17,14 +17,14 @@
 .studio-icon-button:hover { background: color-mix(in srgb, var(--color-text-secondary-val) 10%, transparent); }
 .studio-icon-button svg { width: 17px; height: 17px; }
 .studio-topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 18px; border-bottom: 1px solid var(--studio-border); flex: 0 0 auto; }
-.studio-session-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.studio-session-heading { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; }
 .studio-session-heading > div { min-width: 0; }
-.studio-session-heading > div > span { display: block; color: var(--studio-muted); font-size: 9px; letter-spacing: .09em; font-weight: 650; }
+.studio-session-heading > div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--studio-muted); font-size: 9px; letter-spacing: .09em; font-weight: 650; }
 .studio-session-heading i { font-style: normal; opacity: .4; padding: 0 6px; }
 .studio-session-heading h1 { font-size: 14px; font-weight: 600; letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 3px 0 0; }
 .studio-brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: color-mix(in srgb, var(--studio-accent) 10%, transparent); color: var(--studio-accent); flex: 0 0 auto; }
-.studio-topbar-actions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.studio-rehearse { display: flex; align-items: center; gap: 8px; border: 1px solid var(--studio-border) !important; border-radius: 10px; padding: 6px 10px; font-weight: 600 !important; font-size: 13px !important; background: var(--studio-surface) !important; }
+.studio-topbar-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; white-space: nowrap; }
+.studio-rehearse { display: flex; align-items: center; gap: 8px; height: 32px; border: 1px solid var(--studio-border) !important; border-radius: 10px; padding: 0 12px; font-weight: 600 !important; font-size: 12.5px !important; background: var(--studio-surface) !important; }
 .studio-rehearse i { width: 6px; height: 6px; border-radius: 50%; background: var(--studio-muted); }
 .studio-rehearse.is-rehearsing { color: var(--studio-accent); background: color-mix(in srgb, var(--studio-accent) 5%, var(--studio-surface)) !important; }
 .studio-rehearse.is-rehearsing i { background: var(--studio-accent); }
@@ -32,7 +32,9 @@
 .studio-layout { display: grid; grid-template-columns: minmax(270px, 310px) minmax(0, 1fr) minmax(270px, 310px); flex: 1; min-height: 0; min-width: 0; gap: 18px; padding: 14px 18px 0; }
 .studio-panel { min-height: 0; min-width: 0; border: 1px solid var(--studio-border); border-radius: 16px; background: var(--studio-surface); overflow: hidden; }
 .studio-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px 8px; }
-.studio-panel-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.studio-panel-heading h2 { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.studio-panel-heading h2 svg { flex: none; }
+.studio-panel-heading > .studio-tiny-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-panel-heading h2 svg { width: 16px; height: 16px; color: var(--studio-muted); }
 .studio-tiny-label { color: var(--studio-muted); font-size: 10px; letter-spacing: .06em; }
 .studio-muted { color: var(--studio-muted, var(--color-text-secondary-val)); }

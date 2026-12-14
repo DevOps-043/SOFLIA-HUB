@@ -1,5 +1,5 @@
 import type ZoomVideo from '@zoom/videosdk';
-import { studioRoomPlanSchema,type StudioRoomPlan,type StudioRoomsStatus } from '../../src/shared/studio-call';
+import { studioRoomPlanSchema,type StudioRoomAudioCode,type StudioRoomPlan,type StudioRoomsStatus } from '../../src/shared/studio-call';
 
 type Client=Pick<ReturnType<typeof ZoomVideo.createClient>,'getSubsessionClient'|'getCurrentUserInfo'|'getAllUser'>;
 type RoomUser={userId:number;userKey?:string;isInSubsession?:boolean};
@@ -10,6 +10,11 @@ const IN_PROGRESS=2,CLOSING=3;
 /** Motivos de espera visibles para el instructor; sin datos personales. */
 export const ROOMS_CLOSING='Se están cerrando las salas anteriores.';
 export const ROOMS_RESTARTING='Se reinician las salas para el nuevo reparto.';
+/** Motivos de «no disponible»: el anfitrión necesita saber qué corregir. */
+export const ROOMS_NOT_HOST='Tu conexión no es la anfitriona de la llamada y solo la anfitriona abre las salas. Sal de la llamada y vuelve a conectarte.';
+export const ROOMS_DISABLED='La cuenta de Zoom Video SDK no tiene habilitadas las subsesiones (SUBSESSION_ACCOUNT_DISABLE). Los equipos trabajan con chat y actividad y el audio y video sigue en la sesión principal.';
+/** Código del SDK cuando la cuenta no permite subsesiones. */
+const SUBSESSION_ACCOUNT_DISABLE=7500;
 /** Ninguna llamada del SDK puede bloquear la cola de acciones del iframe. */
 export const ROOM_SDK_TIMEOUT_MS=12000;
 /** Límite del SDK para salas creadas en una misma llamada (sin plan de salas grandes). */
@@ -21,17 +26,20 @@ const inRoom=(state?:{userStatus?:unknown})=>state?.userStatus==='in room';
 
 /** Error con un motivo corto y seguro para mostrar y diagnosticar (sin datos personales). */
 export class RoomSyncError extends Error{
-  constructor(public readonly detail:string){super(detail);}
+  constructor(public readonly detail:string,public readonly code:StudioRoomAudioCode='error'){super(detail);}
 }
 
+/** Tipo, motivo y código numérico del SDK: el código distingue, por ejemplo, una cuenta sin subsesiones. */
 function failureReason(value:unknown):string|undefined{
   if(value instanceof Error)return value.message||'error';
   if(value&&typeof value==='object'&&'type' in value){
-    const {type,reason}=value as {type?:unknown;reason?:unknown};
-    return [type,reason].filter(part=>typeof part==='string'&&part).join(': ')||'error';
+    const {type,reason,errorCode}=value as {type?:unknown;reason?:unknown;errorCode?:unknown};
+    const text=[type,reason].filter(part=>typeof part==='string'&&part).join(': ')||'error';
+    return typeof errorCode==='number'?`${text} (${errorCode})`:text;
   }
   return undefined;
 }
+const failureCode=(value:unknown):StudioRoomAudioCode=>value&&typeof value==='object'&&(value as {errorCode?:unknown}).errorCode===SUBSESSION_ACCOUNT_DISABLE?'disabled':'error';
 
 /** Ejecuta una operación del SDK con timeout y convierte cualquier rechazo en RoomSyncError. */
 async function sdk<T>(label:string,operation:()=>Promise<T>|T,timeoutMs=ROOM_SDK_TIMEOUT_MS):Promise<T>{
@@ -40,11 +48,11 @@ async function sdk<T>(label:string,operation:()=>Promise<T>|T,timeoutMs=ROOM_SDK
   try{
     const value=await Promise.race([Promise.resolve().then(operation),timeout]);
     const reason=failureReason(value);
-    if(reason)throw new RoomSyncError(`${label}: ${reason}`);
+    if(reason)throw new RoomSyncError(`${label}: ${reason}`,failureCode(value));
     return value;
   }catch(error){
     if(error instanceof RoomSyncError)throw error;
-    throw new RoomSyncError(`${label}: ${failureReason(error)??'error'}`);
+    throw new RoomSyncError(`${label}: ${failureReason(error)??'error'}`,failureCode(error));
   }finally{clearTimeout(timer);}
 }
 
@@ -67,7 +75,10 @@ export function academicRooms(client:Client){
 
   async function sync():Promise<StudioRoomsStatus>{
     const api=client.getSubsessionClient();
-    if(!isHost()||!api.isSubsessionEnabled())return {status:'unavailable',missing:plan.flatMap(room=>room.user_ids).length};
+    const assigned=plan.flatMap(room=>room.user_ids).length;
+    // Dos causas distintas con soluciones distintas: no ser anfitrión o una cuenta sin subsesiones.
+    if(!isHost())return {status:'unavailable',missing:assigned,detail:ROOMS_NOT_HOST};
+    if(!api.isSubsessionEnabled())return {status:'unavailable',missing:assigned,detail:ROOMS_DISABLED};
     let listed=current();
     if(listed.some(room=>!room.subsessionName.startsWith('soflia-room-')))throw new RoomSyncError('La llamada contiene salas administradas fuera del aula.');
     const names=plan.map(room=>roomName(room.id));
@@ -144,9 +155,14 @@ export function academicRooms(client:Client){
         if(!inRoom(active))return;
         await sdk('Volver al grupo',()=>api.leaveSubsession());return;
       }
-      if(api.getSubsessionStatus()!==IN_PROGRESS)throw new RoomSyncError('Las salas de audio y video aún no están abiertas.');
+      if(!api.isSubsessionEnabled())throw new RoomSyncError('Esta llamada no admite salas de audio y video.','disabled');
+      if(api.getSubsessionStatus()!==IN_PROGRESS){
+        // Las salas se abren desde la conexión anfitriona: sin ella nadie puede abrirlas.
+        if(!isHost()&&!client.getAllUser().some(user=>user.isHost))throw new RoomSyncError('El instructor no está conectado a la llamada.','no-host');
+        throw new RoomSyncError('Las salas de audio y video aún no están abiertas.','not-open');
+      }
       const room=current().find(item=>item.subsessionName===roomName(id));
-      if(!room)throw new RoomSyncError('Tu sala audiovisual todavía no está preparada.');
+      if(!room)throw new RoomSyncError('Tu sala audiovisual todavía no está preparada.','pending');
       if(inRoom(active)&&active?.subsessionId===room.subsessionId)return;
       await sdk('Entrar a la sala',()=>api.joinSubsession(room.subsessionId));
     },

@@ -99,7 +99,8 @@ describe('aula del participante',()=>{
       { id: 'slide-2', name: 'Lámina 2', kind: 'slide', title: 'Segunda lámina', description: '' },
     ];
     snapshot.state.active_scene_id = 'slide-2';
-    media = { ...media, zoomConnected: true, zoomStage: <div data-testid="receptor-aula" />, callVisual: { cameras: true, remoteShare: false, roomId: null } };
+    // Solo la cámara propia del participante está encendida: la lámina conserva el escenario y su vista va en la tira.
+    media = { ...media, zoomConnected: true, zoomStage: <div data-testid="receptor-aula" />, callVisual: { cameras: true, remoteShare: false, roomId: null, tiles: 1 } };
     const panel = () => <StudioRuntimeContext.Provider value={{ snapshot, send, busy: false } as unknown as StudioRuntime}>
       <StudioMediaContext.Provider value={media}><ParticipantStudio onBack={vi.fn()} onClose={vi.fn()} /></StudioMediaContext.Provider>
     </StudioRuntimeContext.Provider>;
@@ -113,12 +114,20 @@ describe('aula del participante',()=>{
     expect(within(stage).queryByText('Primera lámina')).not.toBeInTheDocument();
     expect(call).toHaveAttribute('data-pip');
     expect(call).not.toHaveAttribute('hidden');
+    expect(call.style.getPropertyValue('--pip-tiles')).toBe('1');
+
+    // La tira crece con cada cámara (la propia incluida) y se limita a tres fichas.
+    media = { ...media, callVisual: { cameras: true, remoteShare: false, roomId: null, tiles: 5 } };
+    rerender(panel());
+    expect(within(stage).getByText('Segunda lámina')).toBeVisible();
+    expect(call.style.getPropertyValue('--pip-tiles')).toBe('3');
 
     media = { ...media, callVisual: { cameras: true, remoteShare: true, roomId: null } };
     rerender(panel());
     expect(within(stage).getByText('Pantalla compartida')).toBeVisible();
     expect(within(stage).queryByText('Segunda lámina')).not.toBeInTheDocument();
     expect(call).not.toHaveAttribute('data-pip');
+    expect(call.style.getPropertyValue('--pip-tiles')).toBe('');
 
     snapshot.state.active_scene_id = null;
     media = { ...media, callVisual: { cameras: true, remoteShare: false, roomId: null } };

@@ -93,11 +93,29 @@ Learning es dueño del estado académico; Hub no escribe contenido directamente 
 
 Realtime suscribe INSERT/UPDATE de `live_studio_revisions` con RLS académico. Solo circulan sesión, revisión y fecha; mensajes, respuestas, entregas y tokens nunca se publican. Cada invalidación recupera un snapshot autorizado; lecturas concurrentes se agrupan y respuestas tardías se descartan. Reconexión fuerza lectura. La presencia renueva un lease de 90 segundos cada 30; SQL fusiona solo el miembro actual y no publica revisión por latidos sin cambios visibles. No se ha ensayado capacidad de 500 usuarios; ese número es un límite defensivo del contrato.
 
-El instructor puede publicar mensajes, cerrar/abrir chat, habilitar el acceso al botón de reacciones, restringir escritura, bloquear y restablecer acceso académico. El bloqueo no expulsa a un usuario ya conectado en Zoom; Zoom conserva su propia moderación audiovisual. Las estadísticas abarcan los últimos 100 mensajes retenidos, no un historial completo. Las reacciones son eventos independientes que flotan cinco segundos sobre el video; no crean mensajes. El instructor puede configurar de 0 a 300 segundos de espera entre mensajes de participantes (0 desactiva), con validación transaccional en Learning. «Interacciones con SofLIA» (o `/soflia`) guarda `moderation.soflia` en Learning; el valor ausente equivale a deshabilitado. Con el interruptor activo, un mensaje que menciona `@SofLIA` se publica con el mismo UUID del comando y Hub solicita `soflia_public`; Learning genera la respuesta, la guarda una vez y la devuelve en `tutor_replies`, que el chat anida bajo la mención. Learning sigue exigiendo IA habilitada en la organización y consentimiento vigente de quien pregunta. El campo solo viaja a clientes que envían `X-Soflia-Studio-Tutor-Settings: 1`; publicar Learning antes de Hub.
+El instructor puede publicar mensajes, cerrar/abrir chat, habilitar el acceso al botón de reacciones, restringir escritura, bloquear y restablecer acceso académico. El bloqueo no expulsa a un usuario ya conectado en Zoom; Zoom conserva su propia moderación audiovisual. Las estadísticas abarcan los últimos 100 mensajes retenidos, no un historial completo. Las reacciones son eventos independientes que flotan cinco segundos sobre el video; no crean mensajes. El instructor puede configurar de 0 a 300 segundos de espera entre mensajes de participantes (0 desactiva), con validación transaccional en Learning. «Interacciones con SofLIA» (o `/soflia`) guarda `moderation.soflia` en Learning; el valor ausente equivale a deshabilitado. Con el interruptor activo, un mensaje que menciona `@SofLIA` se publica con el mismo UUID del comando y Hub solicita `soflia_public`; Learning genera la respuesta, la guarda una vez y la devuelve en `tutor_replies`, que el chat anida bajo la mención. Learning sigue exigiendo IA habilitada en la organización y consentimiento vigente de quien pregunta. El campo solo viaja a clientes que envían `X-Soflia-Studio-Tutor-Settings: 1`; publicar Learning antes de Hub. Un rechazo de SofLIA (deshabilitada, sin consentimiento o un Learning que aún no conoce `soflia_public`) o de un comando solo muestra un aviso: únicamente una lectura del aula puede acreditar una revocación y cerrar el aula.
 
 Los participantes reciben sus entregas y respuestas, sin claves de quiz, respuestas ajenas ni conversaciones de otras salas. Las salas académicas distribuyen identidades realmente conectadas por tamaño o cantidad; se puede visitar su chat y regresar al principal. Video SDK sincroniza las salas académicas mediante user_key firmado, crea destinos audiovisuales y asigna participantes conectados; quienes llegan tarde se incorporan al actualizar la lista del proveedor. Entrar espera confirmación audiovisual antes de cambiar la presencia académica y compensa un fallo. Meeting conserva su gestión de salas en la llamada.
 
 ## Preparación, materiales y reloj
+
+### Caja de herramientas del instructor
+
+El lateral derecho del instructor se organiza en secciones plegables con un
+encabezado de una línea (título, conteo o estado y chevron): Conducción
+(teleprompter, plan de sesión y notas privadas del ponente), Documentos,
+Actividades (salas y prácticas), Reloj, Quizzes y Material. Conducción,
+Documentos y Actividades empiezan abiertas; Reloj, Quizzes y Material, plegadas,
+muestran en el encabezado el tiempo, el quiz en curso o el número de elementos.
+Plegar una sección no desmonta su contenido: el reloj, sus alarmas y los
+formularios conservan su estado. La preferencia de cada sección es visual y local
+(`localStorage`, clave `soflia.live.toolbox-sections`) y se tolera un
+almacenamiento bloqueado. Los documentos de la preparación son filas compactas con
+chip de estado («Solo instructor», «Sin compartir», «Compartido», «No aplica»);
+al desplegarlas se revisa el contenido para el grupo y el reservado, y se comparte
+o retira con un botón pequeño. Un contenedor `studio-toolbox` reduce espacios bajo
+300 px de ancho y pasa las acciones a una columna bajo 250 px, sin desbordes
+horizontales.
 
 ### Preparación automática de plantillas híbridas (QA fase 6 · local)
 
@@ -109,12 +127,14 @@ a importar el contenido de una ya vinculada; una corrección posterior se conser
 
 Hub solicita el acuse con `X-Soflia-Studio-Preparation-Receipt: 1`. Solo el gestor
 académico recibe `snapshot.preparation_delivery`; una respuesta sin cabecera
-conserva su forma anterior. El resumen distingue disponible, ausente, modificada
-e indisponible. Fecha desconocida histórica se muestra sin inventar acuse. El
-botón Actualizar preparación solo consulta de nuevo. Una preparación ausente no
-se oculta por la falta del panel; se indica revisión sin programar otra reunión.
-El contrato rechaza acuses privados para participantes y acuses disponibles sin
-la preparación correspondiente. No se cambian SDK, IDs ni medios.
+conserva su forma anterior. El contrato sigue distinguiendo disponible, ausente,
+modificada e indisponible, pero Hub ya no muestra el resumen del acuse en la caja
+de herramientas (disponibilidad, publicación/preparación, fecha de carga ni
+revisión de Engine). Solo una preparación ausente o sin comprobar se avisa al
+instructor, con el botón Actualizar preparación, que solo consulta de nuevo; se
+indica revisión sin programar otra reunión. El contrato rechaza acuses privados
+para participantes y acuses disponibles sin la preparación correspondiente. No se
+cambian SDK, IDs ni medios.
 
 Requiere la migración `20261211120000_hybrid_preparation_receipt.sql` en Academy
 antes de un despliegue futuro. Esta fase está verificada localmente y no desplegada.
@@ -180,12 +200,23 @@ Video SDK](https://developers.zoom.us/docs/video-sdk/web/subsessions/).
 La sala académica es la fuente de verdad y no espera a la llamada. Entrar,
 visitar o volver envía primero `presence` a Learning; el audio y video sigue
 después como mejor esfuerzo. Si la subsesión no está abierta o no se confirma, la
-persona conserva chat y actividad de su sala, sigue en el audio del grupo
-principal (el participante con el micrófono silenciado) y ve un aviso con el
-motivo y «Reintentar audio y video». El bridge recuerda la sala deseada y entra
-solo cuando el SDK abre las salas o invita a unirse. Una visita audiovisual falla
-de inmediato si las salas no están abiertas; ya no prepara salas por su cuenta.
-El panel espera hasta 45 s una respuesta de la llamada.
+persona conserva chat y actividad de su sala y el escenario muestra la llamada
+del grupo principal en lugar de una galería vacía. Un aviso compacto y
+descartable en el escenario (y en «Tus salas» o el panel de salas) explica el
+motivo con un código del runtime: cuenta sin subsesiones (`disabled`), instructor
+fuera de la llamada (`no-host`), salas aún cerradas (`not-open`), sala en
+preparación (`pending`) o fallo del proveedor (`error`). Solo `pending` silencia
+una vez al participante; en los demás casos decide la persona y el aviso indica
+que la clase la escucha. Nada impide reactivar el micrófono. El bridge recuerda
+la sala deseada y entra solo cuando el SDK abre las salas o invita a unirse. Una
+visita audiovisual falla de inmediato si las salas no están abiertas; ya no
+prepara salas por su cuenta. El panel espera hasta 45 s una respuesta de la llamada.
+
+Las salas de audio y video se abren desde la conexión anfitriona del instructor:
+sin conectarse a la llamada no se abren. Si esa conexión no es anfitriona o la
+cuenta de Video SDK no tiene subsesiones (`SUBSESSION_ACCOUNT_DISABLE`, 7500), el
+panel muestra ese motivo en lugar de esperar; los fallos del SDK conservan su
+código numérico.
 
 En Video SDK 2.6.0, `createRooms` añade salas a la lista local (`rooms.push`),
 pero cada indicación de salas del servidor reemplaza esa lista completa. Solo
@@ -240,8 +271,16 @@ No se usan selectores DOM internos, métodos SDK inventados ni cámara virtual.
 
 ### Escenas y salida compacta
 Un único monitor comparte espacio con el dock de escenas a todo el ancho. Los estados y controles de medios permanecen en la barra inferior. Las escenas
-se seleccionan en filas compactas; cuatro filas quedan visibles sin desplazar
-el escenario a 1280×720. Solo la lista de escenas largas tiene scroll interno.
+se seleccionan en filas compactas que se reparten en columnas cuando el centro lo
+permite; cuatro filas quedan visibles sin desplazar el escenario a 1280×720. Solo
+la lista de escenas largas tiene scroll interno. «Ocultar escenas» / «Mostrar
+escenas», en el encabezado del escenario, pliega el dock para que el monitor use
+toda la altura. El banco permanece montado: no se pierde la escena activa, no se
+interrumpe compartir ni la salida y al mostrarlo se puede volver a seleccionar.
+La preferencia es visual y local (`localStorage`, clave
+`soflia.live.scene-dock`); si el almacenamiento falla, el dock se muestra.
+Bajo ~860 px de centro los modos de vista quedan solo con icono (con nombre
+accesible y título) y bajo ~700 px se oculta el estado de vista previa.
 Activar salida prepara la pista continua por acción explícita. Una vez activa,
 seleccionar una fila cambia directamente el programa mediante corte. Si falla
 la carga, conserva la escena anterior y muestra el error. No hay controles de

@@ -1,5 +1,5 @@
 import {describe,it,expect,vi} from 'vitest';
-import {academicRooms,ROOMS_CLOSING,ROOMS_RESTARTING} from '../../../packages/zoom-runtime/academic-rooms';
+import {academicRooms,ROOMS_CLOSING,ROOMS_DISABLED,ROOMS_NOT_HOST,ROOMS_RESTARTING} from '../../../packages/zoom-runtime/academic-rooms';
 import {peopleInVideoRoom,roomVideoContext,roomVideoPage} from '../../../packages/zoom-runtime/room-video-context';
 import {start} from '../../../packages/zoom-runtime/video-runtime';
 import {ZoomVideo} from '../../../packages/zoom-runtime/video-client';
@@ -101,6 +101,27 @@ describe('salas académicas y audiovisuales',()=>{
     await controller.visit(null);expect(api.leaveSubsession).toHaveBeenCalledOnce();
     // Desde el grupo principal, volver no llama al SDK (lo rechazaría).
     await controller.visit(null);expect(api.leaveSubsession).toHaveBeenCalledOnce();
+  });
+  it('clasifica por qué el audio y video no siguió a la sala',async()=>{
+    const host=fixture();host.controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
+    await expect(host.controller.visit(id(1))).rejects.toMatchObject({code:'not-open'});
+    const participant=fixture(false);
+    // Sin anfitrión en la llamada nadie puede abrir las salas.
+    await expect(participant.controller.visit(id(1))).rejects.toMatchObject({code:'no-host',detail:'El instructor no está conectado a la llamada.'});
+    participant.client.getAllUser=()=>[{userId:8,userKey:id(3),displayName:'Instructora',isHost:true} as never];
+    await expect(participant.controller.visit(id(1))).rejects.toMatchObject({code:'not-open'});
+    participant.api.isSubsessionEnabled=()=>false;
+    await expect(participant.controller.visit(id(1))).rejects.toMatchObject({code:'disabled'});
+    // Salas abiertas sin la sala de la persona: está por llegar.
+    await host.controller.sync();
+    await expect(host.controller.visit(id(5))).rejects.toMatchObject({code:'pending'});
+  });
+  it('separa «no anfitrión» de «cuenta sin subsesiones» al sincronizar',async()=>{
+    const guest=fixture(false);guest.controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
+    expect(await guest.controller.sync()).toEqual({status:'unavailable',missing:1,detail:ROOMS_NOT_HOST});
+    const host=fixture();host.controller.setPlan([{id:id(1),user_ids:[id(2)]}]);host.api.isSubsessionEnabled=()=>false;
+    expect(await host.controller.sync()).toEqual({status:'unavailable',missing:1,detail:ROOMS_DISABLED});
+    expect(host.api.createSubsessions).not.toHaveBeenCalled();
   });
   it('una visita no prepara salas: falla de inmediato si no están abiertas',async()=>{
     const {controller,api}=fixture();

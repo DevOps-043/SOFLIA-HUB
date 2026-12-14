@@ -45,7 +45,8 @@ export type StudioAudioNotice = z.infer<typeof studioAudioNoticeSchema>;
 /** `gallery` muestra a todas las personas de la llamada, con iniciales si su cámara está apagada. */
 export const studioCallViewSchema = z.enum(['screen', 'camera', 'combined', 'gallery']);
 export type StudioCallView = z.infer<typeof studioCallViewSchema>;
-export const studioCallVisualSchema = z.object({ cameras: z.boolean(), remoteShare: z.boolean(), roomId: z.string().uuid().nullable().optional() }).strict();
+/** `tiles`: fichas de cámara dibujadas en el escenario del participante (incluida la propia); dimensiona la ventana pequeña. */
+export const studioCallVisualSchema = z.object({ cameras: z.boolean(), remoteShare: z.boolean(), roomId: z.string().uuid().nullable().optional(), tiles: z.number().int().min(0).max(50).optional() }).strict();
 export type StudioCallVisual = z.infer<typeof studioCallVisualSchema>;
 export const studioRecordingStatusSchema = z.enum(['Recording', 'Paused', 'Stopped']);
 export type StudioRecordingStatus = z.infer<typeof studioRecordingStatusSchema>;
@@ -57,6 +58,12 @@ export type StudioRoomPlan=z.infer<typeof studioRoomPlanSchema>;
 /** `error` lleva un motivo corto del SDK (sin datos personales) para diagnosticar y reintentar. */
 export const studioRoomsStatusSchema=z.object({status:z.enum(['ready','waiting','unavailable','error']),missing:z.number().int().min(0).max(500),reason:z.literal('assignment_revocation').optional(),detail:z.string().max(240).optional()}).strict();
 export type StudioRoomsStatus=z.infer<typeof studioRoomsStatusSchema>;
+/**
+ * Por qué el audio y video no siguió a la sala académica: la cuenta no admite salas, no hay
+ * anfitrión en la llamada, el anfitrión no las abrió, la sala se está preparando o falló el proveedor.
+ */
+export const studioRoomAudioCodeSchema=z.enum(['disabled','no-host','not-open','pending','error']);
+export type StudioRoomAudioCode=z.infer<typeof studioRoomAudioCodeSchema>;
 export const studioCaptionSchema = z.object({ text: z.string().max(2000), speaker: z.string().max(160) }).strict();
 export type StudioCaption = z.infer<typeof studioCaptionSchema>;
 /** Calidad real de la pantalla compartida medida por el proveedor (envío o recepción). */

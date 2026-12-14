@@ -178,3 +178,41 @@ describe('recuperación de Realtime sin botón',()=>{
     }finally{vi.useRealTimers();}
   });
 });
+describe('SofLIA y comandos rechazados no cierran el aula',()=>{
+  const post='00000000-0000-4000-8000-000000000050';
+  async function ready(){
+    const view=renderHook(()=>useStudioSession(ref));
+    await waitFor(()=>expect(watch).toHaveBeenCalledOnce());await waitFor(()=>expect(view.result.current.busy).toBe(false));
+    return view;
+  }
+  // SofLIA deshabilitada (403), un Learning que aún no conoce `soflia_public` (400) o una respuesta incompatible.
+  it.each([
+    {code:'access_denied',error:'SofLIA no está habilitada en este chat.'},
+    {code:'access_denied',error:'Learning no autorizó esta operación.'},
+    {code:'not_ready',error:'La cuenta cambió durante la operación.'},
+    {code:'unavailable',error:'No se pudo completar la operación del estudio.'},
+  ])('una mención a SofLIA rechazada ($code) solo devuelve el aviso del chat',async({code,error})=>{
+    const {result}=await ready();
+    studio.mockResolvedValueOnce({success:false,code,error});
+    let answer:string|undefined;
+    await act(async()=>{answer=await result.current.askTutor(post);});
+    expect(answer).toBe(error);
+    expect(studio).toHaveBeenCalledWith(ref,{type:'soflia_public',post_id:post});
+    expect(result.current.snapshot?.session_id).toBe(ref.session_id);
+  });
+  it('un comando rechazado no vacía el aula si la lectura posterior confirma el acceso',async()=>{
+    const {result}=await ready();
+    studio.mockResolvedValueOnce({success:false,code:'access_denied',error:'Tu chat está en modo lectura'});
+    let ok:boolean|undefined;
+    await act(async()=>{ok=await result.current.send({type:'post',content:'@SofLIA ¿qué es un sprint?',question:true,room_id:null});});
+    expect(ok).toBe(false);
+    expect(result.current.snapshot?.session_id).toBe(ref.session_id);
+    expect(result.current.error).toBe('Tu chat está en modo lectura');
+  });
+  it('si la lectura posterior confirma la revocación, el aula sí se cierra',async()=>{
+    const {result}=await ready();
+    studio.mockResolvedValueOnce({success:false,code:'access_denied',error:'Revocado'}).mockResolvedValueOnce({success:false,code:'access_denied',error:'Revocado'});
+    await act(async()=>{await result.current.send({type:'post',content:'Hola',question:false,room_id:null});});
+    expect(result.current.snapshot).toBeNull();
+  });
+});

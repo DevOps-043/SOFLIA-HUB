@@ -1,2 +1,2 @@
-/* Con la lámina en el escenario, las cámaras de la llamada quedan en una ventana pequeña sobre ella. */
-.participant-stage-content > .participant-embedded-call[data-pip] { position: absolute; z-index: 1; right: 12px; bottom: 56px; width: clamp(160px, 24%, 300px); height: auto; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 16px #0009; }
+/* Con la lámina en el escenario, las cámaras de la llamada (incluida la propia) quedan en una tira pequeña sobre ella. */
+.participant-stage-content > .participant-embedded-call[data-pip] { --pip-tile: clamp(150px, 22%, 260px); position: absolute; z-index: 1; right: 12px; bottom: 56px; width: calc(var(--pip-tile) * var(--pip-tiles, 1)); max-width: calc(100% - 24px); height: auto; aspect-ratio: calc(16 * var(--pip-tiles, 1)) / 9; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 16px #0009; }
