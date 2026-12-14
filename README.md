@@ -13,6 +13,10 @@ npm install
 npm run dev
 ```
 
+Después de actualizar la rama vuelve a ejecutar `npm install`: `npm run dev` y `npm run build:app`
+comprueban antes que `node_modules` coincida con `package.json` y, si falta un paquete
+(por ejemplo `@tiptap/react`), se detienen con ese aviso en lugar del error de Vite.
+
 La aplicación separa el proceso Electron main del renderer React. No expongas APIs
 nativas directamente: sigue el contrato de cuatro capas documentado para IPC.
 
