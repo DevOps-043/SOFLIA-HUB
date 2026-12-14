@@ -219,6 +219,15 @@ la sala deseada y entra solo cuando el SDK abre las salas o invita a unirse. Una
 visita audiovisual falla de inmediato si las salas no están abiertas; ya no
 prepara salas por su cuenta. El panel espera hasta 45 s una respuesta de la llamada.
 
+El inicio de la llamada tiene tres plazos independientes. Hub espera hasta
+30 segundos por el acceso de Learning, 20 por la carga del marco y 40 por la
+confirmación de ingreso de Zoom. El mensaje `ready` solo habilita un envío de
+`join`. Solo `connected` confirma el ingreso. Si expira una etapa, se ignoran
+sus respuestas tardías. «Reintentar» vuelve a solicitar el acceso y conserva
+el aviso de grabación del instructor. Desmontar el marco antes de `ready` no
+envía `leave`, para que la comprobación de montaje de React en desarrollo no
+invalide el arranque.
+
 Learning autoriza al instructor y Zoom exige que su conexión tenga el rol de
 anfitrión (`isHost`) o administrador de sesión (`isManager`) para abrir salas.
 Si `isSubsessionEnabled()` devuelve falso, el panel informa de la indisponibilidad

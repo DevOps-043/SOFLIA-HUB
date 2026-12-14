@@ -52,3 +52,8 @@ El sistema SHALL configurar grabación automática compuesta y reconciliar los a
 #### Scenario: Configuración incompleta
 - **WHEN** faltan las credenciales o la habilitación necesaria para grabación
 - **THEN** la programación o conexión falla con un mensaje en español sin crear una sesión de otro proveedor silenciosamente
+
+#### Scenario: Inicio de llamada sin confirmación
+- **WHEN** el usuario acepta el aviso y Learning o Zoom dejan de responder
+- **THEN** Hub termina la espera, identifica la etapa y permite volver a intentar el acceso
+- **AND** un montaje de comprobación de React no envía una salida antes del ingreso ni duplica el ingreso

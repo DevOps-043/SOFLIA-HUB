@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
+import { useLayoutEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 import type { ZoomJoin } from '../../../shared/live-studio.contract';
 import { studioRoomAudioCodeSchema,studioRoomsStatusSchema,type StudioRoomAudioCode,type StudioRoomsStatus } from '../../../shared/studio-call';
 import {StudioProgramAudioSender} from '../../../services/studio-program-audio';
@@ -30,16 +30,28 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
     roomRequests.current.set(request,{resolve,timer});
     frame.current?.contentWindow?.postMessage({source:'soflia-studio',nonce,type:'visit-room',detail:{room_id:id,request_id:request}},targetOrigin);
   }) }), [nonce, targetOrigin]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const frameWindow = frame.current?.contentWindow;
     const pendingRooms=roomRequests.current,audio=audioSender.current;
-    let ready = false;
-    const timeout = window.setTimeout(() => { if (!ready) callbacks.current.onStatus(false, 'No se pudo cargar la conexión audiovisual. Reintenta entrar a la sesión.'); }, 20000);
+    let ready = false, expired = false;
+    function expire() {
+      expired = true;
+      callbacks.current.onStatus(false, ready
+        ? 'Zoom no confirmó el ingreso en 40 segundos. Reintenta conectar la sesión.'
+        : 'No se pudo cargar la conexión audiovisual. Reintenta entrar a la sesión.');
+    }
+    let timeout = window.setTimeout(expire, 20000);
     function receive(event: MessageEvent) {
-      if (event.source !== frame.current?.contentWindow || event.origin !== (targetOrigin === '*' ? 'null' : targetOrigin)) return;
+      if (expired || event.source !== frame.current?.contentWindow || event.origin !== (targetOrigin === '*' ? 'null' : targetOrigin)) return;
       const message = event.data;
       if (!message || message.source !== 'soflia-zoom' || message.nonce !== nonce) return;
-      if (message.type === 'ready') { ready = true; window.clearTimeout(timeout); frame.current?.contentWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'join', detail: credentials.current, presentation: participant ? 'participant' : 'instructor' }, targetOrigin); }
+      if (message.type === 'ready') {
+        if (ready) return;
+        ready = true;
+        window.clearTimeout(timeout);
+        timeout = window.setTimeout(expire, 40000);
+        frameWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'join', detail: credentials.current, presentation: participant ? 'participant' : 'instructor' }, targetOrigin);
+      }
       else if(message.type==='program-audio-answer'&&typeof message.detail?.id==='string')audioSender.current?.accept(message.detail.id,message.detail.answer);
       else if(message.type==='rooms-status'){const result=studioRoomsStatusSchema.safeParse(message.detail);if(result.success)roomsCallback.current?.(result.data);}
       else if(message.type==='room-error'&&typeof message.detail?.request_id==='string'){
@@ -50,7 +62,7 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
         const request=roomRequests.current.get(message.detail.request_id);
         if(request){window.clearTimeout(request.timer);roomRequests.current.delete(message.detail.request_id);request.resolve(true);}
       }
-      else if (message.type === 'connected') { connected.current=true; callbacks.current.onStatus(true); }
+      else if (message.type === 'connected') { window.clearTimeout(timeout); connected.current=true; callbacks.current.onStatus(true); }
       else if (message.type === 'disconnected') { connected.current=false; callbacks.current.onStatus(false); }
       else if (message.type === 'error') { connected.current=false; callbacks.current.onStatus(false, 'No se pudo completar la acción. Revisa los permisos de anfitrión y el ingreso a la sesión.'); }
       else if (message.type === 'action-error') callbacks.current.onStatus(connected.current, 'No se pudo completar la acción. Usa los controles de la llamada para revisar el estado de la sesión.');
@@ -69,7 +81,16 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
       else if (message.type === 'share-stats') { const parsed = studioShareStatsSchema.safeParse(message.detail); if (parsed.success) callbacks.current.onShareStats?.(parsed.data); }
     }
     window.addEventListener('message', receive);
-    return () => { connected.current=false; audio?.close(); for(const request of pendingRooms.values()){window.clearTimeout(request.timer);request.resolve(false);}pendingRooms.clear(); window.clearTimeout(timeout); window.removeEventListener('message', receive); frameWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'leave' }, targetOrigin); };
+    return () => {
+      connected.current=false;
+      audio?.close();
+      for(const request of pendingRooms.values()){window.clearTimeout(request.timer);request.resolve(false);}
+      pendingRooms.clear();
+      window.clearTimeout(timeout);
+      window.removeEventListener('message', receive);
+      // En StrictMode la primera limpieza ocurre antes de que el iframe solicite el ingreso.
+      if (ready) frameWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'leave' }, targetOrigin);
+    };
   }, [nonce, targetOrigin, participant]);
   return <iframe ref={frame} className="studio-zoom-frame" title="Sesión audiovisual integrada" src={url} sandbox="allow-scripts allow-same-origin allow-forms" allow="camera; microphone; display-capture; autoplay; fullscreen" />;
 });

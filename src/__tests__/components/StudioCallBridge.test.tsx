@@ -36,3 +36,26 @@ it('un fallo de grabación o de controles no inventa una conexión antes del eve
   emit('disconnected');emit('action-error');expect(onStatus).toHaveBeenLastCalledWith(false,expect.any(String));
   view.unmount();
 });
+
+it.each(['sin respuesta','conectado'] as const)('limita el ingreso tras ready en modo estricto (%s)',estado=>{
+  vi.useFakeTimers();
+  const postMessage=vi.fn();
+  const target={postMessage} as unknown as Window;
+  const getter=vi.spyOn(HTMLIFrameElement.prototype,'contentWindow','get').mockReturnValue(target);
+  const onStatus=vi.fn();
+  const view=render(<StudioZoomFrame join={{provider:'zoom-video',sessionName:'qa',token:'sintetico',userName:'QA',password:'qa123',recording_required:true}} onStatus={onStatus} onMedia={vi.fn()} onShare={vi.fn()}/>,{reactStrictMode:true});
+  try {
+    const nonce=(screen.getByTitle('Sesión audiovisual integrada') as HTMLIFrameElement).src.split('#')[1];
+    const emit=(type:string)=>act(()=>window.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:target,data:{source:'soflia-zoom',nonce,type}})));
+    if(estado==='conectado')expect(postMessage.mock.calls.some(([data])=>data.type==='leave')).toBe(false);
+    emit('ready');
+    if(estado==='conectado'){emit('ready');emit('connected');}
+    act(()=>vi.advanceTimersByTime(60000));
+    if(estado==='sin respuesta'){
+      expect(onStatus).toHaveBeenCalledWith(false,expect.stringContaining('Zoom'));
+      emit('connected');
+    }else expect(onStatus).toHaveBeenCalledWith(true);
+    expect(onStatus).toHaveBeenCalledOnce();
+    expect(postMessage.mock.calls.filter(([data])=>data.type==='join')).toHaveLength(1);
+  }finally{view.unmount();getter.mockRestore();vi.useRealTimers();}
+});

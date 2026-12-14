@@ -145,6 +145,19 @@ function StudioConnection({ reference, onClose, onBack, onMinimize, runtime }: C
     setJoin(null); setConnected(false); setZoomPending(false); setShowRecordingNotice(false);
   }, [runtime.snapshot?.session_status, stopMedia]);
   const { organization_slug, session_id } = reference;
+  // El transporte espera 25 s. Acotar también la espera del renderer si el IPC no vuelve.
+  useEffect(() => {
+    if (!zoomPending || join) return;
+    const generation = joinGeneration.current.value;
+    const timer = window.setTimeout(() => {
+      if (!requestPending.current || generation !== joinGeneration.current.value) return;
+      joinGeneration.current.value++;
+      requestPending.current = false;
+      setZoomPending(false);
+      setZoomError('Learning no confirmó el acceso a Zoom en 30 segundos. Reintenta conectar la sesión.');
+    }, 30000);
+    return () => window.clearTimeout(timer);
+  }, [zoomPending, join]);
   const connectZoom = useCallback(async (recordingNoticeAccepted = false) => {
     if (!authorized || sessionClosed.current || requestPending.current || zoomPending || join) return;
     if (canManage && !recordingNoticeAccepted) {
@@ -186,7 +199,7 @@ function StudioConnection({ reference, onClose, onBack, onMinimize, runtime }: C
   }, [academicClosed, authorized, canManage, connectZoom, join, sessionStatus, zoomPending]);
 
   function retry() {
-    if (!canManage && zoomError && !zoomConnected) {
+    if (zoomError && !zoomConnected) {
       void connectZoom();
       return;
     }

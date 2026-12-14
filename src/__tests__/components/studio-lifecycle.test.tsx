@@ -145,3 +145,20 @@ it('un cambio confirmado avisa a la llamada para que el grupo lo relea al instan
   expect(send).toHaveBeenCalledWith({type:'post',content:'Hola',question:false,room_id:null},undefined);
   expect(mocks.command).toHaveBeenCalledWith('signal',{signal:{kind:'sync',id:expect.any(String)}});
 });
+
+it('libera Conectando si Learning no responde, descarta el acceso tardío y permite reintentar',async()=>{
+  let finish:(value:unknown)=>void=()=>{};
+  mocks.operation.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+  render(workspace());
+  fireEvent.click(screen.getByText('Conectar QA'));
+  vi.useFakeTimers();
+  try{
+    fireEvent.click(screen.getByRole('button',{name:'Aceptar y conectar'}));
+    await act(async()=>vi.advanceTimersByTimeAsync(31000));
+    expect(screen.getByRole('alert')).toHaveTextContent('Learning');
+    await act(async()=>{finish({success:true,zoom:join});});
+    expect(screen.queryByText('SDK conectado')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
+    expect(screen.getByRole('button',{name:'Aceptar y conectar'})).toBeEnabled();
+  }finally{vi.useRealTimers();}
+});
