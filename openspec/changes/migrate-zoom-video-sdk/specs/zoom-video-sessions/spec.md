@@ -61,3 +61,8 @@ El sistema SHALL configurar grabación automática compuesta y reconciliar los a
 #### Scenario: Fallo antes de confirmar el ingreso
 - **WHEN** Zoom comunica un cierre antes de rechazar el ingreso
 - **THEN** el instructor ve el paso fallido y el código numérico disponible sin credenciales ni mensajes crudos
+
+#### Scenario: Error de conexión en alta calidad
+- **WHEN** Video SDK informa un error de conexión al entrar
+- **THEN** Hub distingue la respuesta de ingreso de la conexión posterior cuando hay evidencia
+- **AND** permite un intento compatible en el aula sin cambiar la preferencia guardada ni omitir el aviso

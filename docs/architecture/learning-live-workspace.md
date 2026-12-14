@@ -234,6 +234,14 @@ etapa y el código numérico incluso si después llega `disconnected`. El códig
 200 agrupa varios motivos. Solo se traducen las categorías conocidas, sin
 exponer mensajes libres del proveedor, firmas ni contraseñas.
 
+Durante `join`, el iframe observa únicamente el POST de ingreso a
+`https://zoom.us/wc/lsdk` y restaura el constructor XMLHttpRequest al terminar.
+Conserva el estado HTTP, la aceptación inicial y el código numérico si existen.
+Si el SDK cambia de transporte se mantiene el mensaje genérico. La aceptación
+inicial no confirma la conexión. Ante un fallo de conexión en alta calidad se
+puede reintentar en modo compatible con el aviso habitual de grabación y sin
+cambiar la preferencia guardada.
+
 Learning autoriza al instructor y Zoom exige que su conexión tenga el rol de
 anfitrión (`isHost`) o administrador de sesión (`isManager`) para abrir salas.
 Si `isSubsessionEnabled()` devuelve falso, el panel informa de la indisponibilidad

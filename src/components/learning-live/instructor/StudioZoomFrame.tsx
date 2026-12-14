@@ -10,7 +10,13 @@ import { studioFrameUrl } from './studio-frame-url';
 
 /** Una visita puede incluir unirse y salir de subsesiones (12 s por llamada del SDK); el panel no la abandona antes. */
 const ROOM_VISIT_TIMEOUT_MS = 45000;
-function zoomFailureHint(reason: unknown, code: unknown) {
+function zoomFailureHint(reason: unknown, code: unknown, result: {http?:number; accepted?:boolean; providerCode?:number}) {
+  if (reason === 'connection') {
+    if (result.http === 0) return 'No se recibió respuesta HTTP del servicio de ingreso de Zoom.';
+    if (result.http && Number.isInteger(result.http) && result.http >= 400) return 'El servicio de ingreso de Zoom respondió HTTP ' + result.http + '.';
+    if (result.accepted === true) return 'Zoom aceptó el acceso inicial, pero falló la conexión posterior. Prueba con otra red.';
+    if (result.accepted === false) return 'Zoom rechazó la solicitud de ingreso' + (Number.isSafeInteger(result.providerCode) ? ' (' + result.providerCode + ')' : '') + '.';
+  }
   if (code === 3004) return 'Zoom rechazó la contraseña de esta sesión.';
   if (code === 4004) return 'La sesión ya terminó en Zoom.';
   if (code === 3010) return 'El rol de acceso que emitió Learning no es válido.';
@@ -24,7 +30,7 @@ function zoomFailureHint(reason: unknown, code: unknown) {
   }
 }
 export type StudioZoomHandle = { command: (type: StudioCallCommand, detail?: unknown) => void; visitRoom:(id:string|null)=>Promise<boolean>;setProgramAudio:(stream:MediaStream|null)=>Promise<boolean> };
-export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; onRoomError?: (detail: string, code: StudioRoomAudioCode) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, onRoomError, quality = 'compatible', participant = false }, handle) {
+export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; onStatus: (connected: boolean, error?: string, compatibleRetry?: boolean) => void; onMedia: (media: { mic: boolean; camera: boolean }) => void; onShare: (sharing: boolean) => void; onControls?: (controls: StudioCallControls) => void; onCaption?: (caption: StudioCaption) => void; onDevices?: (devices: StudioCallDevices) => void; onRooms?:(state:StudioRoomsStatus)=>void; onVisual?: (state: StudioCallVisual) => void; onRecording?: (status: StudioRecordingStatus) => void; onSignal?: (signal: StudioReceivedSignal) => void; onRoster?: (roster: StudioCallRoster) => void; onAudioNotice?: (notice: StudioAudioNotice) => void; onSignalError?: () => void; onShareStats?: (stats: StudioShareStats) => void; onRoomError?: (detail: string, code: StudioRoomAudioCode) => void; quality?: StudioVideoQuality; participant?: boolean }>(function StudioZoomFrame({ join, onStatus, onMedia, onShare, onControls, onCaption, onDevices, onRooms, onVisual, onRecording, onSignal, onRoster, onAudioNotice, onSignalError, onShareStats, onRoomError, quality = 'compatible', participant = false }, handle) {
   const frame = useRef<HTMLIFrameElement>(null);
   const connected = useRef(false);
   const [nonce] = useState(() => crypto.randomUUID());
@@ -85,7 +91,11 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
         const step = stage === 'init' ? 'preparar el SDK' : stage === 'media' ? 'iniciar los medios' : 'entrar a la sesión';
         const reason = Number.isSafeInteger(code) ? ' (código ' + code + ')' : '';
         if (message.type === 'disconnected' && wasConnected) callbacks.current.onStatus(false);
-        else callbacks.current.onStatus(false, 'Zoom falló al ' + step + reason + '. ' + zoomFailureHint(message.detail?.reason, code));
+        else {
+          const hint = zoomFailureHint(message.detail?.reason, code, message.detail ?? {});
+          const canRetry = quality === 'high' && stage === 'join' && message.detail?.reason === 'connection' && message.detail.accepted !== false;
+          callbacks.current.onStatus(false, 'Zoom falló al ' + step + reason + '. ' + hint, canRetry);
+        }
       }
       else if (message.type === 'action-error') callbacks.current.onStatus(connected.current, 'No se pudo completar la acción. Usa los controles de la llamada para revisar el estado de la sesión.');
       else if (message.type === 'call-controls') { const parsed = studioCallControlsSchema.safeParse(message.detail); if (parsed.success) callbacks.current.onControls?.(parsed.data); }
@@ -113,6 +123,6 @@ export const StudioZoomFrame = forwardRef<StudioZoomHandle, { join: ZoomJoin; on
       // En StrictMode la primera limpieza ocurre antes de que el iframe solicite el ingreso.
       if (ready) frameWindow?.postMessage({ source: 'soflia-studio', nonce, type: 'leave' }, targetOrigin);
     };
-  }, [nonce, targetOrigin, participant]);
+  }, [nonce, targetOrigin, participant, quality]);
   return <iframe ref={frame} className="studio-zoom-frame" title="Sesión audiovisual integrada" src={url} sandbox="allow-scripts allow-same-origin allow-forms" allow="camera; microphone; display-capture; autoplay; fullscreen" />;
 });

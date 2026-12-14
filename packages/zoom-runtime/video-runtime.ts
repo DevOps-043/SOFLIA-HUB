@@ -6,6 +6,7 @@ import { callDevices } from './call-devices';
 import { academicRooms, RoomSyncError } from './academic-rooms';
 import { receiveProgramAudio } from './program-audio';
 import { peopleInVideoRoom, roomVideoContext, roomVideoPage } from './room-video-context';
+import { observeZoomJoin } from './join-diagnostic';
 import { callSignals } from './call-signals';
 
 export function videoAssetSource(pageUrl: string): string {
@@ -444,11 +445,14 @@ export function start(initial: MessageEvent) {
   });
   joinTask = (async () => {
     let stage = 'init';
+    let diagnostic: ReturnType<typeof observeZoomJoin> | undefined;
     try {
       await checked(client.init('es-ES', videoAssetSource(location.href), { patchJsMedia: false, leaveOnPageUnload: true }));
       if (disposed) return;
       stage = 'join';
-      await checked(client.join(args.sessionName, args.token, args.userName, args.password));
+      diagnostic = observeZoomJoin();
+      try { await checked(client.join(args.sessionName, args.token, args.userName, args.password)); }
+      finally { diagnostic.stop(); }
       if (failedBeforeJoin) throw new Error('Zoom cerró el ingreso.');
       stage = 'media';
       joined = true; stream = client.getMediaStream();
@@ -496,7 +500,8 @@ export function start(initial: MessageEvent) {
       if (disposed) return;
       const code = error && typeof error === 'object' && 'errorCode' in error ? error.errorCode : undefined;
       const reason = joinFailureReason(error);
-      emit('error', { stage, ...(Number.isSafeInteger(code) ? { code } : {}), ...(reason ? { reason } : {}) });
+      emit('error', { stage, ...(Number.isSafeInteger(code) ? { code } : {}), ...(reason ? { reason } : {}),
+        ...(stage === 'join' ? diagnostic?.result() : {}) });
       void dispose();
     }
   })();

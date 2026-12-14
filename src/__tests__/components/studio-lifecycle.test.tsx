@@ -20,7 +20,7 @@ vi.mock('../../components/learning-live/instructor/InstructorStudio',async()=>{
 });
 vi.mock('../../components/learning-live/instructor/StudioZoomFrame',async()=>{
   const {forwardRef,useImperativeHandle,useEffect}=await import('react');
-  return {StudioZoomFrame:forwardRef(function TestFrame({onStatus}:{onStatus:(connected:boolean)=>void},ref){useImperativeHandle(ref,()=>({command:mocks.command,setProgramAudio:async()=>true}));useEffect(()=>()=>mocks.command('leave'),[]);return <button onClick={()=>onStatus(true)}>SDK conectado</button>;})};
+  return {StudioZoomFrame:forwardRef(function TestFrame({onStatus,quality}:{quality:string;onStatus:(connected:boolean,error?:string,compatible?:boolean)=>void},ref){useImperativeHandle(ref,()=>({command:mocks.command,setProgramAudio:async()=>true}));useEffect(()=>()=>mocks.command('leave'),[]);return <><button data-quality={quality} onClick={()=>onStatus(true)}>SDK conectado</button><button onClick={()=>onStatus(false,'Falló el ingreso',true)}>Fallo de red QA</button></>;})};
 });
 const reference={organization_slug:'qa-escuela',session_id:'51000000-0000-4000-8000-000000000009'};
 let snapshot:StudioSnapshot;
@@ -161,4 +161,16 @@ it('libera Conectando si Learning no responde, descarta el acceso tardío y perm
     fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
     expect(screen.getByRole('button',{name:'Aceptar y conectar'})).toBeEnabled();
   }finally{vi.useRealTimers();}
+});
+
+it('reintenta en modo compatible con nuevo aviso y conserva la preferencia del equipo', async()=>{
+  const saved = localStorage.getItem('soflia.studio.videoQuality');
+  render(workspace());
+  await authorize();
+  fireEvent.click(await screen.findByText('Fallo de red QA'));
+  fireEvent.click(screen.getByText('Reintentar en modo compatible'));
+  expect(mocks.operation).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button',{name:'Aceptar y conectar'}));
+  expect(await screen.findByText('SDK conectado')).toHaveAttribute('data-quality','compatible');
+  expect(localStorage.getItem('soflia.studio.videoQuality')).toBe(saved);
 });

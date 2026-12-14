@@ -43,7 +43,7 @@ it('mantiene el motivo del rechazo aunque después se destruya el cliente',()=>{
   const frame=screen.getByTitle('Sesión audiovisual integrada') as HTMLIFrameElement;
   const nonce=frame.src.split('#')[1];
   for(const type of ['error','disconnected'])act(()=>window.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:frame.contentWindow,data:{source:'soflia-zoom',nonce,type,detail:{stage:'join',code:200}}})));
-  expect(onStatus).toHaveBeenCalledExactlyOnceWith(false,expect.stringContaining('código 200'));
+  expect(onStatus).toHaveBeenCalledExactlyOnceWith(false,expect.stringContaining('código 200'),false);
   view.unmount();
 });
 
@@ -68,4 +68,19 @@ it.each(['sin respuesta','conectado'] as const)('limita el ingreso tras ready en
     expect(onStatus).toHaveBeenCalledOnce();
     expect(postMessage.mock.calls.filter(([data])=>data.type==='join')).toHaveLength(1);
   }finally{view.unmount();getter.mockRestore();vi.useRealTimers();}
+});
+
+it.each([
+  [{http:0},'No se recibió respuesta HTTP',true],
+  [{http:503},'HTTP 503',true],
+  [{http:200,accepted:false,providerCode:123},'rechazó la solicitud de ingreso (123)',false],
+  [{http:200,accepted:true},'falló la conexión posterior',true],
+] as const)('distingue el fallo de transporte y la respuesta de Zoom %j',(result,hint,retry)=>{
+  const onStatus=vi.fn();
+  const view=render(<StudioZoomFrame quality="high" join={{provider:'zoom-video',sessionName:'qa_aula',token:'sintetico',userName:'QA',password:'qa123',recording_required:true}} onStatus={onStatus} onMedia={vi.fn()} onShare={vi.fn()}/>);
+  const frame=screen.getByTitle('Sesión audiovisual integrada') as HTMLIFrameElement;
+  const nonce=frame.src.split('#')[1];
+  act(()=>window.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:frame.contentWindow,data:{source:'soflia-zoom',nonce,type:'error',detail:{stage:'join',code:200,reason:'connection',...result}}})));
+  expect(onStatus).toHaveBeenCalledExactlyOnceWith(false,expect.stringContaining(hint),retry);
+  view.unmount();
 });

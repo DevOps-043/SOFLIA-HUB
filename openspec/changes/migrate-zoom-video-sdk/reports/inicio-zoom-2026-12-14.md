@@ -31,3 +31,18 @@ Se ejecutaron los cuatro archivos de Vitest anteriores con 62 pruebas correctas.
 Pasaron typecheck, lint:changed, docs:check y harness:validate. No se cambió la
 cuenta. Queda pendiente capturar el código del ingreso real tras aceptar el
 aviso de grabación.
+
+## Seguimiento de los cuatro intentos autorizados
+
+En el aula real, el ingreso falló en `join` con código 200 y motivo
+`connection error`. Zoom aceptó la solicitud inicial y el servicio regional
+devolvió un destino por HTTP 200. No se confirmó la conexión de la llamada.
+El panel mostró cero sesiones activas. No se alcanzó la preparación de salas.
+El fallo se presentó en alta calidad y en modo compatible. La prueba con
+Video SDK 2.6.10 tampoco lo resolvió y se restauró 2.6.0.
+
+Se retiraron las sondas temporales de red. Con acceso sintético inválido, ambos
+modos comunicaron HTTP 200, aceptación falsa y código de proveedor 300.
+Este rechazo difiere del observado en el aula. Para separar la ruta de red de
+un rechazo posterior de Zoom queda pendiente comparar otro acceso a Internet
+con autorización y, si persiste, consultar a Zoom con la hora del intento.

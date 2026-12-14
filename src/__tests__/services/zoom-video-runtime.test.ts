@@ -263,6 +263,24 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     expect(post.mock.calls.find(([message])=>message.type==='error')?.[0].detail).toEqual({stage:'join',code:200,...detail});
     expect(sdk.destroy).toHaveBeenCalledOnce();
   });
+  it('limita el diagnóstico al ingreso y restaura XMLHttpRequest al fallar', async () => {
+    const original = window.XMLHttpRequest;
+    sdk.client.join.mockImplementationOnce(async () => {
+      const request = new XMLHttpRequest();
+      request.open('POST', 'https://zoom.us/wc/lsdk');
+      Object.defineProperties(request, {
+        readyState: { value: 4 }, status: { value: 200 }, responseType: { value: 'json' },
+        response: { value: { status: true, result: 'dato privado' } },
+      });
+      request.dispatchEvent(new Event('readystatechange'));
+      throw { type: 'JOIN_MEETING_FAILED', errorCode: 200, reason: 'connection error' };
+    });
+    const post = vi.spyOn(window, 'postMessage');
+    launch(); await flush();
+    expect(window.XMLHttpRequest).toBe(original);
+    expect(post.mock.calls.find(([message]) => message.type === 'error')?.[0].detail)
+      .toEqual({ stage: 'join', code: 200, reason: 'connection', http: 200, accepted: true });
+  });
   it('las salas no esperan a una acción de medios sin respuesta', async () => {
     const room = '00000000-0000-4000-8000-000000000301', request = '00000000-0000-4000-8000-000000000302';
     sdk.client.getSubsessionClient.mockReturnValue({ getCurrentSubsession: () => ({ subsessionId: '', subsessionName: '', userStatus: 'main session' }), isSubsessionEnabled: () => true, getSubsessionStatus: () => 1, getSubsessionList: () => [] });
