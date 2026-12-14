@@ -1,4 +1,6 @@
 const paths = {
+  settings: <><path d="M3 7h3m6 0h9M3 17h9m6 0h3" /><circle cx="9" cy="7" r="3" /><circle cx="15" cy="17" r="3" /></>,
+  keyboard: <><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6" /></>,
   play: <path d="M8 5.5v13l11-6.5-11-6.5Z" />,
   pause: <path d="M8 5v14M16 5v14" />,
   previous: <path d="M18 6 10 12l8 6V6ZM6 6v12" />,

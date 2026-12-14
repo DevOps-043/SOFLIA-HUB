@@ -8,7 +8,7 @@ vi.mock('../../../packages/zoom-runtime/video-client',()=>({
   ZoomVideo:{createClient:vi.fn(),destroyClient:vi.fn()}, VideoQuality:{Video_360P:1},
 }));
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
-function fixture(host=true){
+function fixture(host=true,manager=false){
   let rooms:Array<{subsessionId:string;subsessionName:string;userList:Array<{userId:number;userKey:string;isInSubsession:boolean}>}>=[];
   let status=1;
   let current={subsessionId:'',userStatus:'main session'};
@@ -22,7 +22,7 @@ function fixture(host=true){
     joinSubsession:vi.fn(async(subsessionId:string)=>{current={subsessionId,userStatus:'in room'};return '';}),
     leaveSubsession:vi.fn(async()=>{current={subsessionId:'',userStatus:'main session'};return '';}),
   };
-  const client={getSubsessionClient:()=>api,getCurrentUserInfo:()=>({isHost:host}),getAllUser:()=>[{userId:8,userKey:id(3),displayName:'Nombre repetido'}]};
+  const client={getSubsessionClient:()=>api,getCurrentUserInfo:()=>({isHost:host,isManager:manager}),getAllUser:()=>[{userId:8,userKey:id(3),displayName:'Nombre repetido'}]};
   const controller=academicRooms(client as never);
   return {controller,api,client,finishClosing:()=>{status=4;}};
 }
@@ -116,7 +116,22 @@ describe('salas académicas y audiovisuales',()=>{
     await host.controller.sync();
     await expect(host.controller.visit(id(5))).rejects.toMatchObject({code:'pending'});
   });
-  it('separa «no anfitrión» de «cuenta sin subsesiones» al sincronizar',async()=>{
+  it('abre y visita la sala como administrador de sesión sin ser anfitrión',async()=>{
+    const {controller,api}=fixture(false,true);
+    controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
+    await expect(controller.visit(id(1))).rejects.toMatchObject({code:'not-open'});
+    expect(await controller.sync()).toEqual({status:'ready',missing:0});
+    expect(api.openSubsessions).toHaveBeenCalledOnce();
+    await controller.visit(id(1));
+    expect(api.joinSubsession).toHaveBeenCalledWith('0');
+  });
+  it('conserva el código 7500 cuando Zoom rechaza la creación',async()=>{
+    const {controller,api}=fixture();
+    controller.setPlan([{id:id(1),user_ids:[]}]);
+    api.createSubsessions.mockRejectedValueOnce({type:'INVALID_OPERATION',errorCode:7500});
+    await expect(controller.sync()).rejects.toMatchObject({code:'disabled',detail:expect.stringContaining('(7500)')});
+  });
+  it('distingue permisos insuficientes de subsesiones no disponibles',async()=>{
     const guest=fixture(false);guest.controller.setPlan([{id:id(1),user_ids:[id(2)]}]);
     expect(await guest.controller.sync()).toEqual({status:'unavailable',missing:1,detail:ROOMS_NOT_HOST});
     const host=fixture();host.controller.setPlan([{id:id(1),user_ids:[id(2)]}]);host.api.isSubsessionEnabled=()=>false;

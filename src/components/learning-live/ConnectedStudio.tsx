@@ -1,5 +1,5 @@
 import { StudioLifecycleNotice } from './StudioLifecycleNotice';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { LearningLiveSessionReference } from '../../shared/learning-live-session';
 import type { StudioCallControls, StudioCaption, StudioCallDevices, StudioCallView, StudioCallVisual, StudioRecordingStatus } from '../../shared/studio-call';
 import type { StudioRoomAudioCode, StudioRoomsStatus } from '../../shared/studio-call';
@@ -104,6 +104,14 @@ function StudioConnection({ reference, onClose, onBack, onMinimize, runtime }: C
     roomVisitPending.current=true;
     void followRoomAudio(myRoom).finally(()=>{roomVisitPending.current=false;});
   }
+  // La conexión nueva empieza en el grupo principal aunque Learning conserve la visita.
+  const restoreRoomAudio = useEffectEvent(() => {
+    const snapshot = runtime.snapshot;
+    if (!myRoom || !snapshot) return;
+    const room = snapshot.state.rooms.find(item => item.id === myRoom);
+    if (room && (canManage || room.user_ids.includes(snapshot.user_id))) retryRoomAudio();
+  });
+  useEffect(() => { if (zoomRooms) restoreRoomAudio(); }, [zoomRooms]);
   const setCallView = useCallback((view: StudioCallView) => zoom.current?.command('set-view', view), []);
   const callCommand = useCallback((type: Parameters<StudioZoomHandle['command']>[0], detail?: unknown) => zoom.current?.command(type, detail), []);
   const refreshStudio = runtime.refresh;

@@ -11,8 +11,8 @@ const IN_PROGRESS=2,CLOSING=3;
 export const ROOMS_CLOSING='Se están cerrando las salas anteriores.';
 export const ROOMS_RESTARTING='Se reinician las salas para el nuevo reparto.';
 /** Motivos de «no disponible»: el anfitrión necesita saber qué corregir. */
-export const ROOMS_NOT_HOST='Tu conexión no es la anfitriona de la llamada y solo la anfitriona abre las salas. Sal de la llamada y vuelve a conectarte.';
-export const ROOMS_DISABLED='La cuenta de Zoom Video SDK no tiene habilitadas las subsesiones (SUBSESSION_ACCOUNT_DISABLE). Los equipos trabajan con chat y actividad y el audio y video sigue en la sesión principal.';
+export const ROOMS_NOT_HOST='Zoom requiere el rol de anfitrión o administrador de la sesión para abrir salas. Comprueba tu rol en la llamada.';
+export const ROOMS_DISABLED='Esta llamada de Zoom no tiene habilitadas las subsesiones. Si persiste, revisa la configuración de Video SDK. El audio y el video siguen en el grupo principal.';
 /** Código del SDK cuando la cuenta no permite subsesiones. */
 const SUBSESSION_ACCOUNT_DISABLE=7500;
 /** Ninguna llamada del SDK puede bloquear la cola de acciones del iframe. */
@@ -71,13 +71,13 @@ export function academicRooms(client:Client){
     if(listed.length)known=listed;
     return listed.length?listed:known;
   };
-  const isHost=()=>!!client.getCurrentUserInfo()?.isHost;
+  const canManageRooms=(user?:{isHost?:boolean;isManager?:boolean})=>!!(user?.isHost||user?.isManager);
 
   async function sync():Promise<StudioRoomsStatus>{
     const api=client.getSubsessionClient();
     const assigned=plan.flatMap(room=>room.user_ids).length;
-    // Dos causas distintas con soluciones distintas: no ser anfitrión o una cuenta sin subsesiones.
-    if(!isHost())return {status:'unavailable',missing:assigned,detail:ROOMS_NOT_HOST};
+    // El rol efectivo y la disponibilidad de subsesiones son comprobaciones independientes.
+    if(!canManageRooms(client.getCurrentUserInfo()))return {status:'unavailable',missing:assigned,detail:ROOMS_NOT_HOST};
     if(!api.isSubsessionEnabled())return {status:'unavailable',missing:assigned,detail:ROOMS_DISABLED};
     let listed=current();
     if(listed.some(room=>!room.subsessionName.startsWith('soflia-room-')))throw new RoomSyncError('La llamada contiene salas administradas fuera del aula.');
@@ -157,8 +157,8 @@ export function academicRooms(client:Client){
       }
       if(!api.isSubsessionEnabled())throw new RoomSyncError('Esta llamada no admite salas de audio y video.','disabled');
       if(api.getSubsessionStatus()!==IN_PROGRESS){
-        // Las salas se abren desde la conexión anfitriona: sin ella nadie puede abrirlas.
-        if(!isHost()&&!client.getAllUser().some(user=>user.isHost))throw new RoomSyncError('El instructor no está conectado a la llamada.','no-host');
+        // Zoom permite abrir salas al anfitrión y a los administradores de sesión.
+        if(!canManageRooms(client.getCurrentUserInfo())&&!client.getAllUser().some(canManageRooms))throw new RoomSyncError('El instructor no está conectado a la llamada.','no-host');
         throw new RoomSyncError('Las salas de audio y video aún no están abiertas.','not-open');
       }
       const room=current().find(item=>item.subsessionName===roomName(id));

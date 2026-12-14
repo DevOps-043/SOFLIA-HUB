@@ -41,3 +41,16 @@ El sistema MUST mostrar una galería central de personas presentes y dividir el 
 #### Scenario: Sala sin metadatos
 - **WHEN** una sala anterior no tiene actividad vinculada
 - **THEN** muestra integrantes y un estado de actividad pendiente sin inventar instrucciones ni tamaño de equipo
+
+### Requirement: Permisos de subsesiones de Zoom
+El instructor autorizado por Learning MUST poder abrir salas con rol de anfitrión o administrador de sesión en Zoom.
+
+#### Scenario: Permisos y disponibilidad
+- **WHEN** el instructor sincroniza el reparto
+- **THEN** se requiere uno de esos roles y disponibilidad de subsesiones
+- **AND** solo se muestra un código de error si el proveedor lo devuelve
+
+#### Scenario: Reconexión con presencia confirmada
+- **WHEN** se conecta Video SDK y Learning ya confirma la presencia en una sala vigente
+- **THEN** el cliente solicita el audio y video de esa sala sin repetir el cambio de presencia
+- **AND** si Zoom comunica después un cambio de rol local, el instructor vuelve a sincronizar el reparto vigente

@@ -46,6 +46,7 @@ export function TeleprompterReader({ state, settings, onSettings, onBarHover, on
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
+      if (event.key === ' ' && event.target instanceof HTMLButtonElement && event.target.hasAttribute('popovertarget')) return;
       const command = KEY_COMMANDS[event.key];
       if (command) { event.preventDefault(); runCommand(command); return; }
       if (event.key === '+' || event.key === '=') onSettings({ fontSize: settings.fontSize + FONT_RANGE.step });
@@ -59,11 +60,14 @@ export function TeleprompterReader({ state, settings, onSettings, onBarHover, on
 
   const sections = script?.sections ?? [];
   const current = sections[Math.min(activeIndex, Math.max(sections.length - 1, 0))];
-  const sectionLabel = current ? `${activeIndex + 1} de ${sections.length} · ${current.title}` : 'Sin guion';
+  const sectionKind = current?.kind === 'note' ? 'Nota del ponente' : 'Bloque';
+  const sectionLabel = current
+    ? `${sectionKind} ${activeIndex + 1} de ${sections.length}${current.minutes ? ` · ${current.minutes} min` : ''}`
+    : 'Sin guion';
   const readingStyle = { '--tp-font-size': `${settings.fontSize}px`, '--tp-focus': `${FOCUS_LINE_RATIO * 100}%` } as CSSProperties;
 
   return (
-    <div className={`tp-shell ${settings.ghost ? 'is-ghost' : ''}`} style={readingStyle}>
+    <div className={`dark tp-shell ${settings.ghost ? 'is-ghost' : ''}`} style={readingStyle}>
       <TeleprompterToolbar
         title={script?.title ?? 'Teleprompter'} sectionLabel={sectionLabel} playing={playing}
         settings={settings} onSettings={onSettings} onToggle={toggle}
@@ -78,11 +82,7 @@ export function TeleprompterReader({ state, settings, onSettings, onBarHover, on
             <article className={`tp-script ${settings.mirror ? 'is-mirrored' : ''}`}>
               {sections.map((section, index) => (
                 <section key={section.id} data-teleprompter-section className={index === activeIndex ? 'is-active' : undefined}>
-                  <h2>
-                    <span>{section.kind === 'note' ? 'Nota del ponente' : `Bloque ${index + 1}`}</span>
-                    {section.title}
-                    {section.minutes ? <small>{section.minutes} min</small> : null}
-                  </h2>
+                  <h2>{section.title}</h2>
                   {section.text.split(/\n{2,}/).map((paragraph, paragraphIndex) => <p key={paragraphIndex}>{paragraph}</p>)}
                 </section>
               ))}
@@ -98,18 +98,28 @@ export function TeleprompterReader({ state, settings, onSettings, onBarHover, on
         {counting !== null && <div className="tp-countdown" role="status" aria-live="assertive">{counting}</div>}
       </div>
 
-      <footer className="tp-footer">
+      {(state?.captureProtected || !!state?.shortcuts.length) && <footer className="tp-footer">
         {state?.captureProtected && (
           <span className="tp-protected" title="La ventana no aparece al compartir pantalla ni en grabaciones">
             <TeleprompterIcon name="shield" /> Oculto al compartir pantalla
           </span>
         )}
         {state?.shortcuts.length ? (
-          <span className="tp-shortcuts">
-            {state.shortcuts.map(shortcut => `${shortcut.accelerator.replace('CommandOrControl', 'Ctrl')}: ${SHORTCUT_LABELS[shortcut.command]}`).join(' · ')}
-          </span>
+          <div className="tp-shortcuts" onMouseEnter={() => onBarHover(true)} onMouseLeave={() => onBarHover(false)}>
+            <button type="button" popoverTarget="tp-keys" className="tp-tool">
+              <TeleprompterIcon name="keyboard" /> Atajos
+            </button>
+            <ul id="tp-keys" popover="auto" className="tp-panel" aria-label="Atajos de teclado">
+              {state.shortcuts.map(({ command, accelerator }) => (
+                <li key={command} className="tp-row">
+                  <span>{SHORTCUT_LABELS[command]}</span>
+                  <kbd>{accelerator.replace('CommandOrControl', 'Ctrl')}</kbd>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
-      </footer>
+      </footer>}
     </div>
   );
 }

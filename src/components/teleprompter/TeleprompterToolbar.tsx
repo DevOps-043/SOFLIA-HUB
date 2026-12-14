@@ -35,8 +35,8 @@ export function TeleprompterToolbar(props: ToolbarProps) {
       <div className="tp-identity">
         <span className={`tp-dot ${props.playing ? 'is-playing' : ''}`} aria-hidden="true" />
         <div>
-          <strong>{props.title}</strong>
-          <span>{props.sectionLabel}</span>
+          <strong title={props.title}>{props.title}</strong>
+          <span title={props.sectionLabel}>{props.sectionLabel}</span>
         </div>
       </div>
 
@@ -56,24 +56,30 @@ export function TeleprompterToolbar(props: ToolbarProps) {
           <ToolButton icon="plus" label="Más rápido" onClick={() => onSettings({ speed: settings.speed + 1 })} />
         </div>
 
-        <div className="tp-group tp-optional" aria-label="Tamaño de letra">
-          <ToolButton icon="text" label="Letra más pequeña" onClick={() => onSettings({ fontSize: settings.fontSize - FONT_RANGE.step })}><small>−</small></ToolButton>
-          <ToolButton icon="text" label="Letra más grande" onClick={() => onSettings({ fontSize: settings.fontSize + FONT_RANGE.step })}><small>+</small></ToolButton>
-        </div>
-
-        <div className="tp-group tp-optional">
-          <ToolButton icon="mirror" label="Modo espejo" pressed={settings.mirror} onClick={() => onSettings({ mirror: !settings.mirror })} />
-          <ToolButton icon="focus" label="Línea de lectura" pressed={settings.focusLine} onClick={() => onSettings({ focusLine: !settings.focusLine })} />
-          <ToolButton icon="ghost" label="Modo fantasma: los clics atraviesan el texto" pressed={settings.ghost} onClick={() => onSettings({ ghost: !settings.ghost })} />
-          <label className="tp-opacity" title="Opacidad">
-            <span className="sr-only">Opacidad</span>
+        <button type="button" className="tp-tool" popoverTarget="tp-settings" aria-label="Ajustes de lectura" title="Ajustes de lectura">
+          <TeleprompterIcon name="settings" />
+        </button>
+        <div id="tp-settings" popover="auto" className="tp-panel" role="group" aria-label="Ajustes de lectura">
+          <div className="tp-row">
+            Letra
+            <div className="tp-group">
+              <ToolButton icon="text" label="Letra más pequeña" onClick={() => onSettings({ fontSize: settings.fontSize - FONT_RANGE.step })}><small>−</small></ToolButton>
+              <span className="tp-value">{settings.fontSize} px</span>
+              <ToolButton icon="text" label="Letra más grande" onClick={() => onSettings({ fontSize: settings.fontSize + FONT_RANGE.step })}><small>+</small></ToolButton>
+            </div>
+          </div>
+          <label className="tp-row">Opacidad
             <input
               type="range" min={TELEPROMPTER_OPACITY.min} max={TELEPROMPTER_OPACITY.max} step={0.05} value={settings.opacity}
               onChange={event => onSettings({ opacity: Number(event.target.value) })}
             />
           </label>
+          <div className="tp-modes">
+            <ToolButton icon="mirror" label="Modo espejo" pressed={settings.mirror} onClick={() => onSettings({ mirror: !settings.mirror })}>Espejo</ToolButton>
+            <ToolButton icon="focus" label="Línea de lectura" pressed={settings.focusLine} onClick={() => onSettings({ focusLine: !settings.focusLine })}>Guía</ToolButton>
+            <ToolButton icon="ghost" label="Modo fantasma: los clics atraviesan el texto" pressed={settings.ghost} onClick={() => onSettings({ ghost: !settings.ghost })}>Fantasma</ToolButton>
+          </div>
         </div>
-
         <ToolButton icon="close" label="Cerrar teleprompter" onClick={props.onClose} />
       </div>
     </header>

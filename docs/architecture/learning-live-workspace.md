@@ -101,6 +101,13 @@ Los participantes reciben sus entregas y respuestas, sin claves de quiz, respues
 
 ### Caja de herramientas del instructor
 
+El [teleprompter flotante](../../src/components/teleprompter/TeleprompterReader.tsx)
+usa el tema oscuro de Hub independientemente del tema del estudio. La barra
+mantiene reproducción, navegación, velocidad y cierre a la vista. «Ajustes de
+lectura» reúne letra, opacidad, espejo, guía y modo fantasma. El pie indica la
+protección de captura cuando está activa y «Atajos» muestra las combinaciones
+registradas. En ventanas estrechas el título ocupa una fila propia.
+
 El lateral derecho del instructor se organiza en secciones plegables con un
 encabezado de una línea (título, conteo o estado y chevron): Conducción
 (teleprompter, plan de sesión y notas privadas del ponente), Documentos,
@@ -212,11 +219,17 @@ la sala deseada y entra solo cuando el SDK abre las salas o invita a unirse. Una
 visita audiovisual falla de inmediato si las salas no están abiertas; ya no
 prepara salas por su cuenta. El panel espera hasta 45 s una respuesta de la llamada.
 
-Las salas de audio y video se abren desde la conexión anfitriona del instructor:
-sin conectarse a la llamada no se abren. Si esa conexión no es anfitriona o la
-cuenta de Video SDK no tiene subsesiones (`SUBSESSION_ACCOUNT_DISABLE`, 7500), el
-panel muestra ese motivo en lugar de esperar; los fallos del SDK conservan su
-código numérico.
+Learning autoriza al instructor y Zoom exige que su conexión tenga el rol de
+anfitrión (`isHost`) o administrador de sesión (`isManager`) para abrir salas.
+Si `isSubsessionEnabled()` devuelve falso, el panel informa de la indisponibilidad
+en esa llamada. El código 7500 (`SUBSESSION_ACCOUNT_DISABLE`) solo se muestra
+cuando el SDK lo devuelve al ejecutar una operación.
+
+Al conectar Video SDK se recupera la sala en la que Learning confirma presencia
+y acceso, sin reenviar la presencia ni activar cámara o micrófono. Si cambia el
+rol local de Zoom, el cliente que recibió el plan vuelve a sincronizarlo aunque
+ya se hayan agotado los reintentos. Los cambios de micrófono o de rol de otra
+persona no disparan esa sincronización.
 
 En Video SDK 2.6.0, `createRooms` añade salas a la lista local (`rooms.push`),
 pero cada indicación de salas del servidor reemplaza esa lista completa. Solo

@@ -13,12 +13,14 @@ html.teleprompter-window #root {
 }
 
 .tp-shell {
-  --tp-surface: rgb(8 14 22 / 0.94);
-  --tp-text: rgb(244 247 250);
-  --tp-muted: rgb(244 247 250 / 0.58);
-  --tp-line: rgb(255 255 255 / 0.1);
-  --tp-accent: var(--color-accent, rgb(0 212 179));
+  --tp-surface: var(--color-background-val);
+  --tp-text: var(--color-text-main);
+  --tp-muted: var(--color-text-secondary-val);
+  --tp-line: var(--color-border-val);
+  --tp-accent: var(--color-accent-val);
 
+  color-scheme: dark;
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -37,13 +39,12 @@ html.teleprompter-window #root {
 
 .tp-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
-  padding: 10px 12px 8px 16px;
+  gap: 6px 12px;
+  padding: 10px 12px 10px 16px;
   border-bottom: 1px solid var(--tp-line);
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.05), transparent);
+  background: var(--color-card-val);
   -webkit-app-region: drag;
   user-select: none;
   transition: opacity 200ms ease;
@@ -52,7 +53,7 @@ html.teleprompter-window #root {
 .tp-identity {
   display: flex;
   min-width: 0;
-  flex: 1 1 180px;
+  flex: 1 1 0;
   align-items: center;
   gap: 10px;
 }
@@ -94,7 +95,6 @@ html.teleprompter-window #root {
 
 .tp-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   -webkit-app-region: no-drag;
@@ -138,7 +138,7 @@ html.teleprompter-window #root {
 }
 
 .tp-tool[aria-pressed="true"] {
-  color: rgb(8 14 22);
+  color: var(--color-on-accent-val);
   background: var(--tp-accent);
 }
 
@@ -146,12 +146,13 @@ html.teleprompter-window #root {
 .tp-play:focus-visible,
 .tp-viewport:focus-visible {
   outline: 2px solid var(--tp-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .tp-play {
   min-width: 38px;
-  color: rgb(8 14 22);
+  border-radius: 9px;
+  color: var(--color-on-accent-val);
   background: var(--tp-accent);
 }
 
@@ -172,19 +173,56 @@ html.teleprompter-window #root {
   font-weight: 500;
 }
 
-.tp-opacity {
-  display: flex;
-  align-items: center;
-  padding: 0 6px;
+.tp-play svg {
+  fill: currentColor;
 }
 
-.tp-opacity input {
-  width: 74px;
+.tp-panel {
+  position: fixed;
+  inset: 54px 10px auto auto;
+  width: 298px;
+  max-height: calc(100vh - 64px);
+  margin: 0;
+  padding: 10px 14px;
+  overflow: auto;
+  border: 1px solid var(--tp-line);
+  border-radius: 14px;
+  color: var(--tp-text);
+  background: var(--color-card-val);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.4);
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+
+.tp-row,
+.tp-modes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tp-row {
+  min-height: 32px;
+}
+
+.tp-row input {
+  width: 122px;
   accent-color: var(--tp-accent);
 }
 
+.tp-modes {
+  padding-top: 6px;
+  border-top: 1px solid var(--tp-line);
+}
+
+.tp-modes button,
+.tp-shortcuts button {
+  gap: 6px;
+}
+
 .tp-progress {
-  height: 3px;
+  height: 2px;
   background: rgb(255 255 255 / 0.06);
 }
 
@@ -210,15 +248,16 @@ html.teleprompter-window #root {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
   /* Las líneas lejanas se atenúan; la zona de lectura queda nítida. */
-  mask-image: linear-gradient(180deg, transparent 0%, black 14%, black 72%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, black 7%, black 82%, transparent 100%);
 }
 
 .tp-script {
-  max-width: 34em;
+  max-width: 32em;
+  overflow-wrap: anywhere;
   margin: 0 auto;
-  /* Permite que la primera y la última línea lleguen a la línea de lectura. */
-  padding: var(--tp-pad-top, 30vh) 6% var(--tp-pad-bottom, 60vh);
-  font-size: var(--tp-font-size, 44px);
+  /* Acerca el primer párrafo a la guía y deja recorrido para el último. */
+  padding: max(8px, calc(var(--tp-pad-top, 36vh) - 2.5em)) clamp(22px, 6%, 88px) var(--tp-pad-bottom, 60vh);
+  font-size: var(--tp-font-size, 32px);
   line-height: 1.42;
 }
 
@@ -237,36 +276,18 @@ html.teleprompter-window #root {
 }
 
 .tp-script h2 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2em 0.6em;
   margin: 0 0 0.45em;
   color: var(--tp-accent);
-  font-size: 0.5em;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1.25;
-}
-
-.tp-script h2 span {
-  width: 100%;
-  color: var(--tp-muted);
-  font-size: 0.6em;
-  font-weight: 650;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.tp-script h2 small {
-  color: var(--tp-muted);
-  font-size: 0.7em;
+  font-size: clamp(16px, 0.5em, 22px);
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .tp-script p {
   margin: 0 0 0.7em;
-  font-weight: 600;
+  font-weight: 550;
+  line-height: 1.32;
+  letter-spacing: -0.018em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -296,7 +317,6 @@ html.teleprompter-window #root {
   right: 0;
   left: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tp-accent) 75%, transparent) 12%, color-mix(in srgb, var(--tp-accent) 75%, transparent) 88%, transparent);
   pointer-events: none;
 }
 
@@ -326,8 +346,8 @@ html.teleprompter-window #root {
   display: grid;
   place-items: center;
   color: var(--tp-accent);
-  background: rgb(8 14 22 / 0.55);
-  font-size: 120px;
+  background: color-mix(in srgb, var(--tp-surface) 80%, transparent);
+  font-size: min(120px, 40vh);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   pointer-events: none;
@@ -336,49 +356,101 @@ html.teleprompter-window #root {
 
 .tp-footer {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
   min-height: 34px;
-  padding: 6px 14px;
+  padding: 3px 12px 3px 16px;
   border-top: 1px solid var(--tp-line);
   color: var(--tp-muted);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .tp-protected {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--tp-accent);
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .tp-protected svg {
+  color: var(--tp-accent);
   width: 13px;
   height: 13px;
 }
 
 .tp-shortcuts {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-left: auto;
 }
 
-/* ─── Modo fantasma ─────────────────────────────────────────────────── */
-
-.tp-shell.is-ghost .tp-bar:not(:hover),
-.tp-shell.is-ghost .tp-footer {
-  opacity: 0.35;
+.tp-shortcuts .tp-panel {
+  inset: auto 10px 38px auto;
+  max-height: calc(100vh - 46px);
 }
 
-/* ─── Ventanas angostas ─────────────────────────────────────────────── */
+.tp-shortcuts kbd {
+  color: var(--tp-accent);
+}
 
-@media (max-width: 560px) {
-  .tp-optional,
-  .tp-shortcuts {
-    display: none;
+.tp-shell.is-ghost :is(.tp-bar, .tp-footer):not(:hover, :focus-within, :has(:popover-open)) {
+  opacity: 0.45;
+}
+
+@media (max-width: 510px) {
+  .tp-bar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 6px 10px;
+  }
+
+  .tp-identity {
+    flex: none;
+  }
+
+  .tp-identity div {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tp-identity div span {
+    margin-left: auto;
+    flex: none;
+  }
+
+  .tp-controls {
+    justify-content: space-between;
+    gap: 2px;
+  }
+
+  .tp-panel {
+    inset: 76px 8px auto auto;
+    max-height: calc(100vh - 82px);
+    padding: 4px 10px;
+  }
+}
+
+@media (max-height: 290px) {
+  .tp-footer {
+    min-height: 0;
+    padding-block: 0;
+    font-size: 11px;
+  }
+
+  .tp-shortcuts .tp-panel {
+    padding-block: 4px;
+  }
+
+  .tp-viewport {
+    mask-image: none;
+  }
+
+  .tp-script h2 {
+    margin-bottom: 4px;
+    font-size: 14px;
+  }
+
+  .tp-shortcuts .tp-row {
+    min-height: 20px;
   }
 }
 

@@ -55,9 +55,24 @@ describe('ventana del teleprompter', () => {
   it('muestra el guion, la protección de captura y los atajos disponibles', async () => {
     mountWith(buildTeleprompterScript(preparation, reference));
     expect(await screen.findByText('Saluda al grupo y presenta el objetivo.')).toBeInTheDocument();
+    expect(screen.getByText('Bloque 1 de 3 · 10 min')).toBeInTheDocument();
     expect(screen.getByText('Oculto al compartir pantalla')).toBeInTheDocument();
-    expect(screen.getByText(/Ctrl\+Alt\+Space: reproducir\/pausar/)).toBeInTheDocument();
+    const shortcuts = screen.getByRole('button', { name: 'Atajos' });
+    expect(shortcuts).toHaveAttribute('popovertarget', screen.getByText('Ctrl+Alt+Space').closest('ul')?.id);
+    expect(screen.getByText('reproducir/pausar')).toBeInTheDocument();
     expect(screen.getByText('Recuerda mencionar el caso real.')).toBeInTheDocument();
+  });
+
+  it('agrupa los ajustes de lectura y conserva el contraste oscuro incluso con Hub claro', async () => {
+    mountWith(buildTeleprompterScript(preparation, reference));
+    await screen.findByText('Saluda al grupo y presenta el objetivo.');
+    const settings = screen.getByRole('button', { name: 'Ajustes de lectura' });
+    expect(settings.closest('.tp-shell')).toHaveClass('dark');
+    const larger = screen.getByRole('button', { name: 'Letra más grande', hidden: true });
+    expect(settings).toHaveAttribute('popovertarget', larger.closest('[popover]')?.id);
+    fireEvent.click(larger);
+    expect(screen.getByText('36 px')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Opacidad', hidden: true })).toBeInTheDocument();
   });
 
   it('controla la lectura desde la barra y desde los atajos globales', async () => {
@@ -67,7 +82,7 @@ describe('ventana del teleprompter', () => {
     expect(screen.getByTitle('Velocidad')).toHaveTextContent('5/10');
     sendCommand('slower');
     expect(screen.getByTitle('Velocidad')).toHaveTextContent('4/10');
-    fireEvent.click(screen.getByRole('button', { name: 'Modo fantasma: los clics atraviesan el texto' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Modo fantasma: los clics atraviesan el texto', hidden: true }));
     await waitFor(() => expect(api.setClickThrough).toHaveBeenLastCalledWith(true));
     fireEvent.mouseEnter(screen.getByRole('toolbar', { name: 'Controles del teleprompter' }).parentElement!);
     await waitFor(() => expect(api.setClickThrough).toHaveBeenLastCalledWith(false));

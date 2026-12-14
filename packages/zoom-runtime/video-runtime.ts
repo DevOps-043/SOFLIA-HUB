@@ -373,7 +373,15 @@ export function start(initial: MessageEvent) {
   });
   // Al ingresar, la lista de usuarios puede llegar después de la pantalla activa.
   client.on('user-added', () => render(!remoteShare));
-  for (const name of ['user-updated', 'user-removed', 'peer-video-state-change', 'subsession-user-update', 'subsession-state-change'] as const) {
+  client.on('user-updated', changes => {
+    render();
+    if (!roomPlanReceived || disposed || !joined || !changes?.length) return;
+    const selfId = client.getCurrentUserInfo()?.userId;
+    if (changes.some(change => change.userId === selfId && (change.isHost !== undefined || change.isManager !== undefined))) {
+      roomAction(async () => publishRooms(await syncRooms()));
+    }
+  });
+  for (const name of ['user-removed', 'peer-video-state-change', 'subsession-user-update', 'subsession-state-change'] as const) {
     client.on(name, () => render());
   }
   for(const name of ['user-added','main-session-user-updated','subsession-state-change'] as const)client.on(name,()=>{

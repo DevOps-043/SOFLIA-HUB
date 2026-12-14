@@ -79,6 +79,27 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('no recupera una sala si la asignación ya fue retirada', async () => {
+  setup(false);
+  const snapshot = mocks.runtime.snapshot as StudioSnapshot;
+  snapshot.state.members[1].room_id = ROOM;
+  snapshot.state.rooms[0].user_ids = [];
+  await connect(false);
+  expect(mocks.frameVisit).not.toHaveBeenCalled();
+});
+
+it('recupera el audio y video de la sala confirmada al conectar sin repetir presencia', async () => {
+  const send = setup(false);
+  const snapshot = mocks.runtime.snapshot as StudioSnapshot;
+  snapshot.state.members[1].room_id = ROOM;
+  mocks.frameVisit.mockResolvedValue(true);
+  await connect(false);
+  await waitFor(() => expect(mocks.frameVisit).toHaveBeenCalledWith(ROOM));
+  view.rerender(workspace());
+  expect(mocks.frameVisit).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('el participante entra a su sala aunque el instructor no haya abierto el audio y video, sin silenciarlo', async () => {
   const send = setup(false);
   await connect(false);

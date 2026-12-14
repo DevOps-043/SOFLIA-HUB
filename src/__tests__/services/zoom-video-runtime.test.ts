@@ -274,18 +274,37 @@ describe('ciclo de vida del adaptador Video SDK', () => {
     // Un intento inicial más diez reintentos: luego solo los eventos del SDK vuelven a sincronizar.
     expect(statuses()).toHaveLength(11);
   });
-  it('dice al anfitrión por qué no puede abrir salas: cuenta sin subsesiones o conexión no anfitriona', async () => {
+  it('recupera el reparto al recibir el rol de administrador después de agotar los reintentos', async () => {
+    const self = { userId: 7, isHost: false, isManager: false, muted: true, bVideoOn: false };
+    sdk.client.getCurrentUserInfo.mockReturnValue(self);
+    const enabled = vi.fn(() => true);
+    sdk.client.getSubsessionClient.mockReturnValue({
+      getCurrentSubsession: () => ({ userStatus: 'main session' }),
+      isSubsessionEnabled: enabled, getSubsessionList: () => [], getSubsessionStatus: () => 1,
+    });
+    launch(); await flush();
+    command('sync-rooms', []); await flush();
+    await vi.advanceTimersByTimeAsync(20000); await flush();
+    const update = (change: object) => sdk.client.on.mock.calls.filter(([name]) => name === 'user-updated')
+      .forEach(([, listener]) => listener([change]));
+    self.isManager = true;
+    update({ userId: 9, isHost: true }); update({ userId: 7, muted: false }); await flush();
+    expect(enabled).not.toHaveBeenCalled();
+    update({ userId: 7, isManager: true }); await flush();
+    expect(enabled).toHaveBeenCalledOnce();
+  });
+  it('distingue subsesiones no disponibles de permisos insuficientes', async () => {
     sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 1, muted: true, bVideoOn: false, isHost: true });
     sdk.client.getSubsessionClient.mockReturnValue({ getCurrentSubsession: () => ({ subsessionId: '', subsessionName: '', userStatus: 'main session' }), isSubsessionEnabled: () => false, getSubsessionList: () => [], getSubsessionStatus: () => 1 });
     const post = vi.spyOn(window, 'postMessage');
     const statuses = () => post.mock.calls.filter(([message]) => message.type === 'rooms-status').map(([message]) => message.detail);
     launch(); await flush();
     command('sync-rooms', [{ id: '00000000-0000-4000-8000-000000000301', user_ids: ['00000000-0000-4000-8000-000000000303'] }]); await flush();
-    expect(statuses().slice(-1)[0]).toEqual({ status: 'unavailable', missing: 1, detail: expect.stringContaining('SUBSESSION_ACCOUNT_DISABLE') });
+    expect(statuses().slice(-1)[0]).toEqual({ status: 'unavailable', missing: 1, detail: expect.stringContaining('no tiene habilitadas las subsesiones') });
     // El estado de la cuenta y el rol pueden llegar después de conectar: se vuelve a comprobar de forma acotada.
     sdk.client.getCurrentUserInfo.mockReturnValue({ userId: 1, muted: true, bVideoOn: false, isHost: false });
     await vi.advanceTimersByTimeAsync(1500); await flush();
-    expect(statuses().slice(-1)[0]).toEqual({ status: 'unavailable', missing: 1, detail: expect.stringContaining('no es la anfitriona') });
+    expect(statuses().slice(-1)[0]).toEqual({ status: 'unavailable', missing: 1, detail: expect.stringContaining('anfitrión o administrador') });
   });
   it('distingue una cuenta sin salas y la ausencia del instructor al entrar como participante', async () => {
     const room = '00000000-0000-4000-8000-000000000301';

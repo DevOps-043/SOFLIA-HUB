@@ -20,3 +20,4 @@
 - [x] 4.1 Alinear edición y entrega de Architect con sus tokens, estados y jerarquía visual.
 - [x] 4.2 Alinear plan, notas y documentos de Hub con el estudio y distinguir audiencias y publicación.
 - [x] 4.3 Revisar componentes reales con datos de QA en claro, oscuro y ancho reducido; registrar límites y evidencia.
+- [x] 4.4 Adaptar el contraste y la distribución del teleprompter al tema oscuro de Hub y a la ventana compacta.

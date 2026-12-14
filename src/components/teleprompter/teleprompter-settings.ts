@@ -21,7 +21,7 @@ const PIXELS_PER_SECOND_PER_LEVEL = 9;
 const REFERENCE_FONT_SIZE = 48;
 
 export const DEFAULT_TELEPROMPTER_SETTINGS: TeleprompterSettings = {
-  speed: 4, fontSize: 44, mirror: false, focusLine: true, countdown: true, ghost: false, opacity: 0.94,
+  speed: 4, fontSize: 32, mirror: false, focusLine: true, countdown: true, ghost: false, opacity: 0.94,
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));

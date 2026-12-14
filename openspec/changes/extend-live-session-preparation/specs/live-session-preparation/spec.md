@@ -48,3 +48,10 @@ El sistema SHALL admitir manifiestos anteriores y negociar campos de respuesta n
 #### Scenario: Plan incompatible
 - **WHEN** el plan repite identificadores, sus duraciones son inconsistentes o refiere recursos ajenos
 - **THEN** la entrega es rechazada antes de aplicar contenido parcial
+
+### Requirement: Lectura privada adaptable en Hub
+El teleprompter SHALL mantener el contraste del tema oscuro de Hub y permitir el acceso a todos los controles desde 360 × 200 px.
+
+#### Scenario: Ventana compacta y título largo
+- **WHEN** el instructor reduce la ventana con el tema claro de Hub
+- **THEN** la reproducción, la velocidad y el cierre siguen visibles, los ajustes y atajos se pueden consultar completos y el guion se ajusta al ancho disponible
